@@ -1,0 +1,5273 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Bode 与 Nyquist 方向感训练器</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f5f7fb;
+      --surface: #ffffff;
+      --ink: #162033;
+      --muted: #5e6b82;
+      --line: #d9e0ec;
+      --blue: #1554d1;
+      --green: #087a3a;
+      --orange: #b35d00;
+      --red: #c72a2a;
+      --purple: #5f3dc4;
+      --shadow: 0 18px 45px rgba(30, 42, 72, 0.12);
+      --radius: 8px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Avenir Next", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      line-height: 1.55;
+    }
+
+    button,
+    input {
+      font: inherit;
+    }
+
+    .page {
+      width: min(1380px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 28px 0 42px;
+    }
+
+    header {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 24px;
+      align-items: start;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      margin: 0;
+      max-width: 980px;
+      font-size: clamp(30px, 5vw, 60px);
+      line-height: 1.05;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      max-width: 980px;
+      margin: 16px 0 0;
+      color: var(--muted);
+      font-size: clamp(16px, 2vw, 22px);
+    }
+
+    .direction-chip {
+      display: inline-grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 10px;
+      min-width: 280px;
+      padding: 14px 16px;
+      background: #0f1728;
+      color: white;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+
+    .direction-chip svg {
+      width: 28px;
+      height: 28px;
+    }
+
+    .direction-chip strong {
+      display: block;
+      font-size: 14px;
+      color: #bcd0ff;
+    }
+
+    .direction-chip span {
+      font-size: 20px;
+      font-weight: 760;
+    }
+
+    .symbol-decoder {
+      margin-bottom: 16px;
+      padding: 18px;
+    }
+
+    .symbol-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.18fr) minmax(320px, 0.82fr);
+      gap: 16px;
+      margin-top: 14px;
+      align-items: stretch;
+    }
+
+    .symbol-canvas-wrap {
+      height: 310px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    .symbol-options {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .symbol-options button {
+      min-height: 42px;
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #f7f9fd;
+      color: var(--ink);
+      cursor: pointer;
+      font-weight: 740;
+      text-align: left;
+    }
+
+    .symbol-options button.active {
+      border-color: #bfd1f6;
+      background: #eef4ff;
+      color: var(--blue);
+    }
+
+    .symbol-card {
+      display: grid;
+      gap: 10px;
+      align-content: start;
+    }
+
+    .symbol-card .loop-card {
+      background: #f7f9fd;
+    }
+
+    .symbol-card strong {
+      color: var(--blue);
+    }
+
+    .learning-map {
+      margin-bottom: 16px;
+      padding: 18px;
+    }
+
+    .learning-map-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(300px, 0.75fr);
+      gap: 16px;
+      margin-top: 14px;
+      align-items: stretch;
+    }
+
+    .learning-map-canvas-wrap {
+      height: 310px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    #learningMapCanvas {
+      cursor: pointer;
+    }
+
+    .learning-node-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .learning-node-grid button {
+      min-height: 40px;
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #f7f9fd;
+      color: var(--ink);
+      cursor: pointer;
+      font-weight: 720;
+      text-align: left;
+    }
+
+    .learning-node-grid button.active {
+      border-color: #bfd1f6;
+      background: #eef4ff;
+      color: var(--blue);
+    }
+
+    .learning-map-card {
+      display: grid;
+      gap: 10px;
+      align-content: start;
+    }
+
+    .learning-map-card .loop-card {
+      background: #f7f9fd;
+    }
+
+    .learning-map-card strong {
+      color: var(--blue);
+    }
+
+    .diagnosis-quiz {
+      margin: 16px 0;
+      padding: 18px;
+    }
+
+    .diagnosis-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(320px, 0.85fr);
+      gap: 16px;
+      align-items: stretch;
+      margin-top: 14px;
+    }
+
+    .diagnosis-canvas-wrap {
+      height: 320px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    .diagnosis-panel {
+      display: grid;
+      gap: 10px;
+      align-content: start;
+    }
+
+    .quiz-card,
+    .diagnosis-feedback {
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #f7f9fd;
+      min-width: 0;
+    }
+
+    .quiz-card span {
+      display: inline-block;
+      margin-bottom: 6px;
+      color: var(--blue);
+      font-size: 13px;
+      font-weight: 760;
+    }
+
+    .quiz-card h3 {
+      margin: 0 0 6px;
+      font-size: 18px;
+    }
+
+    .quiz-card p,
+    .diagnosis-feedback p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .diagnosis-options {
+      display: grid;
+      gap: 8px;
+    }
+
+    .diagnosis-options button,
+    .diagnosis-nav button {
+      min-height: 42px;
+      padding: 9px 11px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: white;
+      color: var(--ink);
+      cursor: pointer;
+      font-weight: 740;
+      text-align: left;
+    }
+
+    .diagnosis-options button.correct {
+      border-color: #bfe3cf;
+      background: #effaf3;
+      color: var(--green);
+    }
+
+    .diagnosis-options button.wrong {
+      border-color: #f2c6c6;
+      background: #fff2f2;
+      color: var(--red);
+    }
+
+    .diagnosis-options button.pending {
+      background: #ffffff;
+    }
+
+    .diagnosis-feedback.good {
+      border-color: #bfe3cf;
+      background: #effaf3;
+    }
+
+    .diagnosis-feedback.bad {
+      border-color: #f2c6c6;
+      background: #fff2f2;
+    }
+
+    .diagnosis-nav {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .diagnosis-nav button {
+      text-align: center;
+      background: #f7f9fd;
+    }
+
+    .loop-primer {
+      margin-bottom: 16px;
+      padding: 18px;
+    }
+
+    .loop-primer-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(320px, 0.95fr);
+      gap: 16px;
+      align-items: stretch;
+      margin-top: 14px;
+    }
+
+    .loop-journey {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(320px, 0.95fr);
+      gap: 16px;
+      align-items: stretch;
+      margin-top: 14px;
+    }
+
+    .journey-canvas-wrap {
+      height: 305px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: white;
+    }
+
+    .journey-cards {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .journey-card {
+      padding: 11px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #f7f9fd;
+      min-width: 0;
+    }
+
+    .journey-card b {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 14px;
+    }
+
+    .journey-card span,
+    .journey-card p {
+      display: block;
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .journey-card span {
+      color: var(--blue);
+      font-weight: 760;
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
+
+    .journey-return {
+      grid-column: 1 / -1;
+      border-color: #bfd1f6;
+      background: #f4f8ff;
+    }
+
+    .loop-canvas-wrap {
+      height: 330px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: white;
+    }
+
+    .s-plane-bridge {
+      margin: 16px 0;
+      padding: 18px;
+    }
+
+    .s-plane-grid {
+      display: grid;
+      grid-template-columns: 320px minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+      margin-top: 14px;
+    }
+
+    .s-plane-canvas-wrap {
+      height: 350px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    .s-plane-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .s-plane-metric {
+      padding: 9px;
+      border-radius: 7px;
+      background: white;
+      border: 1px solid #dce6f5;
+      font-size: 13px;
+    }
+
+    .s-plane-metric strong {
+      display: block;
+      color: var(--blue);
+      font-variant-numeric: tabular-nums;
+      font-size: 15px;
+      overflow-wrap: anywhere;
+    }
+
+    .feedback-algebra {
+      margin: 16px 0;
+      padding: 18px;
+    }
+
+    .feedback-algebra-grid {
+      display: grid;
+      grid-template-columns: 320px minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+      margin-top: 14px;
+    }
+
+    .feedback-canvas-wrap {
+      height: 330px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    .equation-steps {
+      display: grid;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .equation-step {
+      padding: 10px 11px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #f7f9fd;
+      font-size: 14px;
+    }
+
+    .equation-step b {
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .equation-step strong {
+      color: var(--blue);
+      font-family: "SFMono-Regular", "Menlo", "Consolas", monospace;
+      overflow-wrap: anywhere;
+    }
+
+    .sign-toggle {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .sign-toggle button {
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      min-height: 40px;
+      padding: 8px 10px;
+      background: white;
+      color: var(--ink);
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    .sign-toggle button.active {
+      border-color: #bfd1f6;
+      background: #eef4ff;
+      color: var(--blue);
+    }
+
+    .closed-loop {
+      margin: 16px 0;
+      padding: 18px;
+    }
+
+    .root-locus {
+      margin: 16px 0;
+      padding: 18px;
+    }
+
+    .disturbance-lab {
+      margin: 16px 0;
+      padding: 18px;
+    }
+
+    .disturbance-grid {
+      display: grid;
+      grid-template-columns: 320px minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+      margin-top: 14px;
+    }
+
+    .disturbance-canvas-wrap {
+      height: 335px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    .disturbance-metrics {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .disturbance-metric {
+      padding: 9px;
+      border-radius: 7px;
+      background: white;
+      border: 1px solid #dce6f5;
+      font-size: 13px;
+    }
+
+    .disturbance-metric strong {
+      display: block;
+      color: var(--blue);
+      font-variant-numeric: tabular-nums;
+      font-size: 16px;
+    }
+
+    .pid-lab {
+      margin: 16px 0;
+      padding: 18px;
+    }
+
+    .pid-grid {
+      display: grid;
+      grid-template-columns: 320px minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+      margin-top: 14px;
+    }
+
+    .pid-canvas-wrap {
+      height: 335px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    .pid-side {
+      display: grid;
+      gap: 10px;
+    }
+
+    .pid-card {
+      padding: 11px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #f7f9fd;
+      min-width: 0;
+    }
+
+    .pid-card b {
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .pid-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .pid-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .pid-metric {
+      padding: 9px;
+      border-radius: 7px;
+      background: white;
+      border: 1px solid #dce6f5;
+      font-size: 13px;
+    }
+
+    .pid-metric strong {
+      display: block;
+      color: var(--blue);
+      font-variant-numeric: tabular-nums;
+      font-size: 16px;
+    }
+
+    .root-locus-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.08fr) minmax(320px, 0.92fr);
+      gap: 16px;
+      align-items: stretch;
+      margin-top: 14px;
+    }
+
+    .root-locus-canvas-wrap {
+      height: 340px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    .root-cards {
+      display: grid;
+      gap: 10px;
+    }
+
+    .root-card {
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #f7f9fd;
+      min-width: 0;
+    }
+
+    .root-card b {
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .root-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .root-readout {
+      display: grid;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .root-readout span {
+      display: block;
+      padding: 9px;
+      border-radius: 7px;
+      border: 1px solid #dce6f5;
+      background: white;
+      color: var(--blue);
+      font-weight: 760;
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
+
+    .closed-loop-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(320px, 0.9fr);
+      gap: 16px;
+      align-items: stretch;
+      margin-top: 14px;
+    }
+
+    .closed-loop-canvas-wrap {
+      height: 335px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    .closed-loop-cards {
+      display: grid;
+      gap: 10px;
+    }
+
+    .closed-card {
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #f7f9fd;
+      min-width: 0;
+    }
+
+    .closed-card b {
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .closed-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .closed-metrics {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .closed-metric {
+      padding: 9px;
+      border-radius: 7px;
+      background: white;
+      border: 1px solid #dce6f5;
+      font-size: 13px;
+    }
+
+    .closed-metric strong {
+      display: block;
+      color: var(--blue);
+      font-variant-numeric: tabular-nums;
+      font-size: 16px;
+    }
+
+    .loop-explain {
+      display: grid;
+      gap: 10px;
+    }
+
+    .loop-card {
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #f7f9fd;
+    }
+
+    .loop-card b {
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .loop-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .loop-live {
+      border-color: #bfd1f6;
+      background: #f4f8ff;
+    }
+
+    .loop-live-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .loop-live-grid span {
+      display: block;
+      padding: 8px;
+      border-radius: 7px;
+      background: white;
+      font-variant-numeric: tabular-nums;
+      color: var(--blue);
+      font-weight: 760;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 310px minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: 0 8px 26px rgba(30, 42, 72, 0.07);
+      min-width: 0;
+    }
+
+    .controls {
+      position: sticky;
+      top: 14px;
+      padding: 18px;
+    }
+
+    .controls h2,
+    .lesson h2,
+    .chart-card h2 {
+      margin: 0 0 12px;
+      font-size: 18px;
+      line-height: 1.25;
+    }
+
+    .control-block {
+      padding: 14px 0;
+      border-top: 1px solid var(--line);
+    }
+
+    .control-block:first-of-type {
+      border-top: 0;
+      padding-top: 0;
+    }
+
+    .control-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: baseline;
+      margin-bottom: 8px;
+    }
+
+    .control-row label {
+      font-weight: 760;
+    }
+
+    .value {
+      color: var(--blue);
+      font-variant-numeric: tabular-nums;
+      font-weight: 760;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--blue);
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .preset-grid button,
+    .play-button {
+      border: 1px solid var(--line);
+      background: #f7f9fd;
+      color: var(--ink);
+      border-radius: 7px;
+      padding: 9px 10px;
+      cursor: pointer;
+      min-height: 40px;
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
+    }
+
+    .preset-grid button:hover,
+    .play-button:hover {
+      transform: translateY(-1px);
+      border-color: #a9b8d2;
+      background: #eef4ff;
+    }
+
+    .play-button {
+      width: 100%;
+      margin-top: 10px;
+      background: #10213f;
+      color: white;
+      border-color: #10213f;
+    }
+
+    .play-button svg {
+      width: 17px;
+      height: 17px;
+    }
+
+    .summary {
+      margin-top: 14px;
+      padding: 13px;
+      border-radius: var(--radius);
+      border: 1px solid #bfd1f6;
+      background: #f4f8ff;
+      font-size: 14px;
+    }
+
+    .summary strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 16px;
+      color: var(--blue);
+    }
+
+    .summary.warning {
+      border-color: #f3c57a;
+      background: #fff8ed;
+    }
+
+    .summary.warning strong {
+      color: var(--orange);
+    }
+
+    .summary.danger {
+      border-color: #efaaaa;
+      background: #fff1f1;
+    }
+
+    .summary.danger strong {
+      color: var(--red);
+    }
+
+    .charts {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .chart-card {
+      padding: 16px;
+      min-width: 0;
+    }
+
+    .chart-card.wide {
+      grid-column: 1 / -1;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      height: 330px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background:
+        linear-gradient(#ffffff, #ffffff) padding-box,
+        repeating-linear-gradient(0deg, rgba(21, 84, 209, 0.05) 0 1px, transparent 1px 24px);
+    }
+
+    .canvas-wrap.short {
+      height: 360px;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .chart-note {
+      margin: 10px 0 0;
+      padding: 10px 12px;
+      border: 1px solid #f0c7c7;
+      border-radius: var(--radius);
+      background: #fff7f7;
+      color: #6f2424;
+      font-size: 13px;
+    }
+
+    .chart-note strong {
+      display: block;
+      margin-bottom: 3px;
+      color: var(--red);
+      font-size: 14px;
+    }
+
+    .circle-steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .circle-steps div {
+      min-width: 0;
+      padding: 10px 11px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #f7f9fd;
+    }
+
+    .circle-steps b {
+      display: block;
+      margin-bottom: 3px;
+      font-size: 13px;
+    }
+
+    .circle-steps p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .swatch {
+      width: 18px;
+      height: 3px;
+      border-radius: 999px;
+      background: currentColor;
+    }
+
+    .lesson-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 16px;
+      margin-top: 16px;
+    }
+
+    .lesson {
+      padding: 18px;
+    }
+
+    .lesson p {
+      margin: 8px 0 0;
+      color: var(--muted);
+    }
+
+    .lesson strong {
+      color: var(--ink);
+    }
+
+    .rule-list {
+      display: grid;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .rule {
+      display: grid;
+      grid-template-columns: 34px 1fr;
+      gap: 10px;
+      align-items: start;
+      padding: 11px;
+      border-radius: var(--radius);
+      background: #f7f9fd;
+      border: 1px solid var(--line);
+    }
+
+    .rule svg {
+      width: 28px;
+      height: 28px;
+      color: var(--blue);
+    }
+
+    .rule b {
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .scenario-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .scenario {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 12px;
+      min-height: 136px;
+      background: white;
+    }
+
+    .scenario.active {
+      border-width: 2px;
+      box-shadow: 0 10px 25px rgba(30, 42, 72, 0.11);
+    }
+
+    .scenario.safe.active {
+      border-color: var(--green);
+    }
+
+    .scenario.watch.active {
+      border-color: var(--orange);
+    }
+
+    .scenario.danger.active,
+    .scenario.unstable.active {
+      border-color: var(--red);
+    }
+
+    .scenario h3 {
+      margin: 0 0 6px;
+      font-size: 15px;
+    }
+
+    .scenario p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .formula {
+      display: inline-block;
+      margin-top: 10px;
+      padding: 8px 10px;
+      border: 1px solid #bfcce4;
+      border-radius: 7px;
+      background: #fbfdff;
+      font-family: "SFMono-Regular", "Menlo", "Consolas", monospace;
+      font-size: 14px;
+      color: #101828;
+    }
+
+    .callout {
+      margin-top: 16px;
+      padding: 16px;
+      border-radius: var(--radius);
+      background: #111827;
+      color: white;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 12px;
+      align-items: start;
+    }
+
+    .callout svg {
+      width: 30px;
+      height: 30px;
+      color: #91b4ff;
+    }
+
+    .callout p {
+      margin: 4px 0 0;
+      color: #dce5f7;
+    }
+
+    .mini-axis {
+      margin-top: 14px;
+      height: 56px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      position: relative;
+      background: linear-gradient(90deg, #eaf1ff, #ffffff 55%, #fff1f1);
+      overflow: hidden;
+    }
+
+    .mini-axis::before {
+      content: "";
+      position: absolute;
+      left: 18px;
+      right: 18px;
+      top: 28px;
+      height: 2px;
+      background: #42526e;
+    }
+
+    .mini-axis::after {
+      content: "";
+      position: absolute;
+      right: 12px;
+      top: 22px;
+      width: 12px;
+      height: 12px;
+      border-right: 2px solid #42526e;
+      border-top: 2px solid #42526e;
+      transform: rotate(45deg);
+    }
+
+    .mini-axis span {
+      position: absolute;
+      top: 5px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .mini-axis .low {
+      left: 14px;
+    }
+
+    .mini-axis .high {
+      right: 14px;
+    }
+
+    .nyquist-reality {
+      margin-top: 16px;
+    }
+
+    .reality-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(320px, 0.9fr);
+      gap: 16px;
+      align-items: stretch;
+      margin-top: 14px;
+    }
+
+    .signal-wrap {
+      height: 340px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    .meaning-cards {
+      display: grid;
+      gap: 10px;
+    }
+
+    .meaning-card {
+      display: grid;
+      grid-template-columns: 34px 1fr;
+      gap: 10px;
+      align-items: start;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #f7f9fd;
+    }
+
+    .meaning-card svg {
+      width: 28px;
+      height: 28px;
+      color: var(--purple);
+    }
+
+    .meaning-card b {
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .meaning-card p {
+      margin: 0;
+      font-size: 14px;
+    }
+
+    .live-number {
+      color: var(--blue);
+      font-weight: 760;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .equation-box {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: var(--radius);
+      background: #111827;
+      color: white;
+      font-family: "SFMono-Regular", "Menlo", "Consolas", monospace;
+      font-size: 14px;
+    }
+
+    .equation-box span {
+      color: #91b4ff;
+      font-family: "Avenir Next", "PingFang SC", sans-serif;
+      font-weight: 760;
+    }
+
+    .transfer-lab {
+      margin-top: 16px;
+    }
+
+    .intuition-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .intuition-card {
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #f7f9fd;
+      min-width: 0;
+    }
+
+    .intuition-card b {
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .intuition-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .pole-mark,
+    .zero-mark {
+      display: inline-flex;
+      width: 18px;
+      height: 18px;
+      align-items: center;
+      justify-content: center;
+      margin-right: 4px;
+      vertical-align: -3px;
+      font-weight: 820;
+    }
+
+    .pole-mark {
+      color: var(--red);
+    }
+
+    .zero-mark {
+      border: 2px solid var(--green);
+      border-radius: 50%;
+      color: transparent;
+    }
+
+    .lab-grid {
+      display: grid;
+      grid-template-columns: 320px minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+      margin-top: 14px;
+    }
+
+    .lab-controls {
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #f7f9fd;
+    }
+
+    .formula-large {
+      margin: 12px 0;
+      padding: 12px;
+      border-radius: var(--radius);
+      border: 1px solid #bdc9df;
+      background: white;
+      font-family: "SFMono-Regular", "Menlo", "Consolas", monospace;
+      font-size: 15px;
+      line-height: 1.7;
+      max-width: 100%;
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+
+    .tf-values {
+      display: grid;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .tf-value {
+      padding: 11px;
+      border-radius: var(--radius);
+      border: 1px solid var(--line);
+      background: white;
+      font-size: 14px;
+    }
+
+    .tf-value b {
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .lab-charts {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
+      gap: 16px;
+    }
+
+    .lab-canvas-wrap {
+      height: 330px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    .loop-primer-grid > *,
+    .loop-journey > *,
+    .symbol-grid > *,
+    .closed-loop-grid > *,
+    .s-plane-grid > *,
+    .feedback-algebra-grid > *,
+    .diagnosis-grid > *,
+    .disturbance-grid > *,
+    .pid-grid > *,
+    .root-locus-grid > *,
+    .lab-grid > *,
+    .lab-charts > *,
+    .reality-grid > *,
+    .loop-card,
+    .journey-card,
+    .meaning-card,
+    .tf-value {
+      min-width: 0;
+    }
+
+    @media (max-width: 1050px) {
+      header,
+      .grid,
+      .lesson-grid,
+      .intuition-strip,
+      .symbol-grid,
+      .learning-map-grid,
+      .diagnosis-grid,
+      .reality-grid,
+      .lab-grid,
+      .lab-charts,
+      .loop-journey,
+      .closed-loop-grid,
+      .s-plane-grid,
+      .feedback-algebra-grid,
+      .disturbance-grid,
+      .pid-grid,
+      .root-locus-grid,
+      .loop-primer-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .circle-steps {
+        grid-template-columns: 1fr;
+      }
+
+      .controls {
+        position: static;
+      }
+    }
+
+    @media (max-width: 780px) {
+      .page {
+        width: min(100% - 20px, 1380px);
+        padding-top: 16px;
+      }
+
+      .charts,
+      .scenario-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .canvas-wrap,
+      .canvas-wrap.short,
+      .signal-wrap,
+      .symbol-canvas-wrap,
+      .learning-map-canvas-wrap,
+      .diagnosis-canvas-wrap,
+      .lab-canvas-wrap,
+      .journey-canvas-wrap,
+      .closed-loop-canvas-wrap,
+      .s-plane-canvas-wrap,
+      .feedback-canvas-wrap,
+      .disturbance-canvas-wrap,
+      .pid-canvas-wrap,
+      .root-locus-canvas-wrap,
+      .loop-canvas-wrap {
+        height: 310px;
+      }
+
+      .direction-chip {
+        min-width: 0;
+      }
+
+      .learning-node-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .symbol-options {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .loop-live-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .journey-cards {
+        grid-template-columns: 1fr;
+      }
+
+      .closed-metrics {
+        grid-template-columns: 1fr;
+      }
+
+      .s-plane-metrics {
+        grid-template-columns: 1fr;
+      }
+
+      .pid-metrics {
+        grid-template-columns: 1fr;
+      }
+
+      .disturbance-metrics {
+        grid-template-columns: 1fr;
+      }
+
+      .journey-return {
+        grid-column: auto;
+      }
+
+      .formula-large,
+      .equation-box {
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header>
+      <div>
+        <h1>Bode 与 Nyquist 方向感训练器</h1>
+        <p class="subtitle">
+          你只需要记住一条主线：频率 ω 从小到大扫过去。Bode 图上永远是从左到右；Nyquist 图上是同一个复数点 L(jω) 在复平面里走路。
+        </p>
+      </div>
+      <div class="direction-chip" aria-label="频率方向">
+        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <path d="M4 16h22" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="m20 9 7 7-7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="8" cy="16" r="3" fill="#91b4ff"/>
+        </svg>
+        <div>
+          <strong>频率方向</strong>
+          <span>低频 → 高频</span>
+        </div>
+        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <path d="M8 25C8 12 18 8 25 8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="m20 5 6 3-3 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+    </header>
+
+    <section class="panel symbol-decoder" id="symbolDecoder">
+      <h2 style="margin:0 0 8px;font-size:22px">符号速查：这些字母到底是谁</h2>
+      <p style="margin:0;color:var(--muted)">
+        先把字母翻译成人话，再看图。点任一组符号，下方会画出它在控制系统里的位置。
+      </p>
+      <div class="symbol-grid">
+        <div>
+          <div class="symbol-canvas-wrap">
+            <canvas id="symbolCanvas" aria-label="自动控制符号在闭环系统中的位置"></canvas>
+          </div>
+          <div class="symbol-options" id="symbolOptions" aria-label="符号速查选项">
+            <button type="button" class="active" data-symbol-key="signals">r / e / u / y</button>
+            <button type="button" data-symbol-key="blocks">C(s) / G(s) / H(s)</button>
+            <button type="button" data-symbol-key="loop">L(s)</button>
+            <button type="button" data-symbol-key="closed">T(s) / S(s)</button>
+            <button type="button" data-symbol-key="pz">极点 / 零点</button>
+            <button type="button" data-symbol-key="margins">PM / GM</button>
+          </div>
+        </div>
+        <aside class="symbol-card">
+          <div class="loop-card">
+            <b id="symbolTitle">r / e / u / y</b>
+            <p id="symbolMeaning">r 是你想要的目标；y 是实际输出；e 是目标和测量值的差；u 是控制器真正发出的动作。</p>
+          </div>
+          <div class="loop-card">
+            <b>公式位置</b>
+            <p id="symbolFormula"><strong>e = r - y_m, u = C(s)e, y = G(s)u</strong></p>
+          </div>
+          <div class="callout" style="margin-top:0">
+            <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <path d="M7 16h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="m19 10 6 6-6 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <div>
+              <strong>应该去哪里看</strong>
+              <p id="symbolWhere">先看闭环响应和 PID，因为这些符号就是“目标、误差、控制动作、输出”的时间故事。</p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="panel learning-map" id="learningMap">
+      <h2 style="margin:0 0 8px;font-size:22px">学习路线总图：先知道自己在控制系统的哪一层</h2>
+      <p style="margin:0;color:var(--muted)" id="learningMapHint">
+        建议路线：先看 L，再看 1+L，最后看 Bode/Nyquist。点下面任一节点，会跳到对应互动区。
+      </p>
+      <div class="learning-map-grid">
+        <div>
+          <div class="learning-map-canvas-wrap">
+            <canvas id="learningMapCanvas" aria-label="自动控制概念学习路线图"></canvas>
+          </div>
+          <div class="learning-node-grid" aria-label="学习路线节点">
+            <button type="button" class="active" data-learning-node="signals">从目标 r 到误差 e</button>
+            <button type="button" data-learning-node="loop">环路增益 L(s)</button>
+            <button type="button" data-learning-node="splane">s 平面 / jω 轴</button>
+            <button type="button" data-learning-node="denominator">1+L(s) 分母</button>
+            <button type="button" data-learning-node="controller">控制器 C(s)</button>
+            <button type="button" data-learning-node="closed">闭环 T(s) / 灵敏度 S(s)</button>
+            <button type="button" data-learning-node="poles">极点零点</button>
+            <button type="button" data-learning-node="frequency">Bode / Nyquist</button>
+          </div>
+        </div>
+
+        <aside class="learning-map-card">
+          <div class="loop-card">
+            <b id="learningMapTitle">从目标 r 到误差 e</b>
+            <p id="learningMapBody">控制系统先比较“想要的目标 r”和“测到的输出 y_m”。差出来的 e 才送进控制器。</p>
+          </div>
+          <div class="loop-card">
+            <b>下一步</b>
+            <p id="learningMapNext"><strong>下一步看环路增益 L(s)</strong>：误差信号绕系统一圈会变成什么。</p>
+          </div>
+          <div class="callout" style="margin-top:0">
+            <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <path d="M7 16h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="m19 10 6 6-6 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <div>
+              <strong>读图顺序</strong>
+              <p>时间域看 y 怎么追 r；s 平面看极点在哪里；频域看 L(jω) 离 -1 有多近。</p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="panel diagnosis-quiz" id="diagnosisQuiz">
+      <h2 style="margin:0 0 8px;font-size:22px">现象诊断练习：看到问题时该看哪一层</h2>
+      <p style="margin:0;color:var(--muted)">
+        控制系统不是靠背图名来学。先读现象，再选你要看的图：时间响应、极点、分母、还是频率响应。
+      </p>
+      <div class="diagnosis-grid">
+        <div class="diagnosis-canvas-wrap">
+          <canvas id="diagnosisCanvas" aria-label="自动控制现象到分析图层的诊断练习"></canvas>
+        </div>
+        <aside class="diagnosis-panel">
+          <div class="quiz-card">
+            <span id="diagnosisProgress">题 1 / 5</span>
+            <h3 id="diagnosisQuestion">输出追得慢但不振荡</h3>
+            <p id="diagnosisPrompt">先读现象，再选你要看的图。</p>
+          </div>
+          <div class="diagnosis-options" id="diagnosisOptions" aria-label="诊断选项"></div>
+          <div class="diagnosis-feedback" id="diagnosisFeedback">
+            <p>选一项后，这里会告诉你为什么。</p>
+          </div>
+          <div class="diagnosis-nav" aria-label="切换诊断题">
+            <button type="button" data-diagnosis-prev>上一题</button>
+            <button type="button" data-diagnosis-next>下一题</button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="panel loop-primer" id="loopPrimer">
+      <h2 style="margin:0 0 8px;font-size:22px">第 0 步：L(s) 是什么</h2>
+      <p style="margin:0;color:var(--muted)">
+        先不要急着看 Nyquist。`L` 通常叫<strong>环路增益</strong>或<strong>开环传递函数</strong>：绕开闭环，先看信号绕一圈会变成什么。
+      </p>
+      <div class="loop-journey" aria-label="L 从误差信号绕一圈产生">
+        <div>
+          <div class="journey-canvas-wrap">
+            <canvas id="loopJourneyCanvas" aria-label="误差信号经过 C G H 后形成 L 的过程"></canvas>
+          </div>
+          <div class="legend">
+            <span style="color: var(--blue)"><i class="swatch"></i>试探信号 e 从 1∠0° 出发</span>
+            <span style="color: var(--green)"><i class="swatch"></i>每一格显示当前信号的复数箭头</span>
+            <span style="color: var(--purple)"><i class="swatch"></i>最后返回值就是 L(jω)e</span>
+          </div>
+        </div>
+
+        <div class="journey-cards">
+          <div class="journey-card">
+            <b>先从比较点切开闭环</b>
+            <span id="journeyStartValue">试探信号 e = 1∠0°</span>
+          </div>
+          <div class="journey-card">
+            <b>经过 C(s)</b>
+            <span id="journeyControllerValue">控制器把误差变成控制力</span>
+          </div>
+          <div class="journey-card">
+            <b>经过 G(s)</b>
+            <span id="journeyPlantValue">被控对象会放大/变小，也会滞后</span>
+          </div>
+          <div class="journey-card">
+            <b>经过 H(s)</b>
+            <span id="journeySensorValue">传感器把输出送回比较点</span>
+          </div>
+          <div class="journey-card journey-return">
+            <b>把 L 想成：误差 e 绕系统一圈后的返回信号</b>
+            <p id="journeyReturnMeaning">回到比较点时，返回信号 = L(jω)e。因为这里让 e=1，所以返回信号的复数值就是 L(jω)。</p>
+          </div>
+        </div>
+      </div>
+      <div class="loop-primer-grid">
+        <div>
+          <div class="loop-canvas-wrap">
+            <canvas id="loopCanvas" aria-label="开环 L(s) 和闭环 T(s) 的关系"></canvas>
+          </div>
+          <div class="legend">
+            <span style="color: var(--blue)"><i class="swatch"></i>蓝色：正向控制链 C(s)G(s)</span>
+            <span style="color: var(--orange)"><i class="swatch"></i>橙色：反馈测量链 H(s)</span>
+            <span style="color: var(--purple)"><i class="swatch"></i>紫色：绕一圈得到 L(s)</span>
+          </div>
+        </div>
+
+        <div class="loop-explain">
+          <div class="loop-card">
+            <b>一句话</b>
+            <p>L(s)=C(s)G(s)H(s)。它不是最终输出，而是“误差信号绕控制器、被控对象、传感器走一圈以后，被乘上的总倍数”。</p>
+          </div>
+          <div class="loop-card">
+            <b>为什么写 L(jω)</b>
+            <p>把 s 换成 jω，就是拿某个频率的正弦波去试系统。L(jω) 是一个复数倍数：既告诉你放大多少，也告诉你慢了多少相位。</p>
+          </div>
+          <div class="loop-card">
+            <b>闭环和开环的关系</b>
+            <p>负反馈闭环常写成：闭环 T(s)=L(s)/(1+L(s))。所以危险点来自分母 1+L(s)。当 L(jω)=-1，分母就是 0。</p>
+          </div>
+          <div class="loop-card loop-live">
+            <b>当前滑块对应的 L(jω)</b>
+            <p id="liveLoopValue">L(jω)=...</p>
+            <div class="loop-live-grid">
+              <span id="liveLoopMagnitude">|L|=...</span>
+              <span id="liveLoopPhase">∠L=...</span>
+              <span id="liveLoopFrequency">ω=...</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel s-plane-bridge" id="sPlaneBridge">
+      <h2 style="margin:0 0 8px;font-size:22px">s 平面到 jω：为什么把 s 换成 jω</h2>
+      <p style="margin:0;color:var(--muted)">
+        自动控制里的 <strong>s = σ + jω</strong> 是一个复数位置。σ 说“自然动作会衰减还是增长”，ω 说“正弦波频率多快”。做 Bode/Nyquist 时，我们只沿着 <strong>jω 轴</strong> 试频率。
+      </p>
+      <div class="s-plane-grid">
+        <aside class="lab-controls">
+          <h3 style="margin:0 0 10px;font-size:16px">先看 s 的两个方向</h3>
+          <div class="control-block">
+            <div class="control-row">
+              <label for="sigmaSlider">σ 实部</label>
+              <span class="value" id="sigmaValue">0.00</span>
+            </div>
+            <input id="sigmaSlider" type="range" min="-2.5" max="1.2" value="0" step="0.05">
+            <div class="mini-axis" aria-hidden="true">
+              <span class="low">左边：衰减</span>
+              <span class="high">右边：增长</span>
+            </div>
+          </div>
+          <div class="pid-card">
+            <b id="sPlaneMeaning">jω 轴就是只改变频率，不加衰减也不加增长</b>
+            <p>频率扫频就是沿虚轴走：ω 从低到高时，s 点沿着 jω 轴往上移动。把这个 s 丢进 L(s)，得到一个复数倍数。</p>
+          </div>
+          <div class="pid-card">
+            <b>σ 的白话</b>
+            <p><strong>σ &lt; 0 表示自然动作会衰减</strong>；<strong>σ &gt; 0 表示自然动作会增长</strong>。所以稳定极点通常要在左半平面。</p>
+          </div>
+        </aside>
+
+        <div>
+          <div class="s-plane-canvas-wrap">
+            <canvas id="sPlaneCanvas" aria-label="s 平面和 jω 轴扫频示意"></canvas>
+          </div>
+          <div class="legend">
+            <span style="color: var(--green)"><i class="swatch"></i>绿线：jω 轴，也就是 σ=0</span>
+            <span style="color: var(--red)"><i class="swatch"></i>红叉：L(s) 分母里的极点</span>
+            <span style="color: var(--blue)"><i class="swatch"></i>蓝点：当前 s = σ + jω</span>
+          </div>
+          <div class="s-plane-metrics">
+            <div class="s-plane-metric">
+              <span>当前 ω</span>
+              <strong id="sPlaneOmegaValue">...</strong>
+            </div>
+            <div class="s-plane-metric">
+              <span>当前 L(s)</span>
+              <strong id="sPlaneOutputValue">...</strong>
+            </div>
+            <div class="s-plane-metric">
+              <span>大小 / 相位</span>
+              <strong><span id="sPlaneMagnitudeValue">...</span><br><span id="sPlanePhaseValue">...</span></strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel feedback-algebra" id="feedbackAlgebraLab">
+      <h2 style="margin:0 0 8px;font-size:22px">负反馈代数板：1+L(s) 是怎么来的</h2>
+      <p style="margin:0;color:var(--muted)">
+        很多稳定性规则其实都从比较点的一个符号来。负反馈的比较点先做减法：e = r - y_m。这个减号一路推下去，就会在闭环分母里变成 1+L(s)。
+      </p>
+      <div class="feedback-algebra-grid">
+        <aside class="lab-controls">
+          <h3 style="margin:0 0 10px;font-size:16px">切换比较点符号</h3>
+          <div class="sign-toggle" aria-label="反馈符号切换">
+            <button type="button" id="feedbackNegativeButton" class="active" data-feedback-sign="negative">负反馈 r - y_m</button>
+            <button type="button" id="feedbackPositiveButton" data-feedback-sign="positive">正反馈 r + y_m</button>
+          </div>
+          <div class="pid-card" style="margin-top:10px">
+            <b id="feedbackAlgebraMeaning">所以 Nyquist 才盯着 -1 点</b>
+            <p>负反馈里，闭环出事来自 1+L(s)=0，也就是 L(s)=-1。正反馈只是用来对比：符号一变，危险点也会跟着变。</p>
+          </div>
+          <div class="pid-card">
+            <b>当前闭环形式</b>
+            <p id="feedbackEquationValue">T(s)=L(s)/(1+L(s))</p>
+            <p id="feedbackDenominatorValue">分母：1+L(s)</p>
+          </div>
+        </aside>
+
+        <div>
+          <div class="feedback-canvas-wrap">
+            <canvas id="feedbackAlgebraCanvas" aria-label="负反馈闭环代数推导"></canvas>
+          </div>
+          <div class="legend">
+            <span style="color: var(--blue)"><i class="swatch"></i>蓝色：正向链，y = L(s)e</span>
+            <span style="color: var(--orange)"><i class="swatch"></i>橙色：反馈测量 y_m</span>
+            <span style="color: var(--red)"><i class="swatch"></i>红色：比较点符号决定分母</span>
+          </div>
+          <div class="equation-steps" aria-label="闭环代数三步推导">
+            <div class="equation-step">
+              <b>1. 比较点先做减法</b>
+              <strong>e = r - y_m</strong>
+            </div>
+            <div class="equation-step">
+              <b>2. 输出由环路放大：y = L(s)e</b>
+              <strong>y = L(s)e</strong>
+            </div>
+            <div class="equation-step">
+              <b>3. 移项后得到闭环</b>
+              <strong>移项后得到闭环：T(s)=L(s)/(1+L(s))</strong>
+            </div>
+            <div class="equation-step">
+              <b>对比</b>
+              <strong>如果把符号改成正反馈，分母会变成 1-L(s)</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel pid-lab" id="pidLab">
+      <h2 style="margin:0 0 8px;font-size:22px">控制器 C(s) 不只是 K：P / I / D 在做什么</h2>
+      <p style="margin:0;color:var(--muted)">
+        前面把 C(s) 简化成一个增益 K。真实控制器常常有三种动作：P 看现在的误差，I 记住过去的误差，D 看变化趋势并提前刹车。
+      </p>
+      <div class="pid-grid">
+        <aside class="lab-controls">
+          <h3 style="margin:0 0 10px;font-size:16px">拖动 P / I / D</h3>
+          <div class="control-block">
+            <div class="control-row">
+              <label for="kpSlider">P 比例 Kp</label>
+              <span class="value" id="kpValue">5.0</span>
+            </div>
+            <input id="kpSlider" type="range" min="0" max="14" value="5" step="0.1">
+          </div>
+          <div class="control-block">
+            <div class="control-row">
+              <label for="kiSlider">I 积分 Ki</label>
+              <span class="value" id="kiValue">0.0</span>
+            </div>
+            <input id="kiSlider" type="range" min="0" max="8" value="0" step="0.1">
+          </div>
+          <div class="control-block">
+            <div class="control-row">
+              <label for="kdSlider">D 微分 Kd</label>
+              <span class="value" id="kdValue">0.0</span>
+            </div>
+            <input id="kdSlider" type="range" min="0" max="3.5" value="0" step="0.05">
+            <div class="preset-grid" aria-label="PID 预设">
+              <button type="button" data-pid="p">只用 P</button>
+              <button type="button" data-pid="pi">加 I</button>
+              <button type="button" data-pid="pd">加 D</button>
+              <button type="button" data-pid="pid">PID 折中</button>
+            </div>
+          </div>
+
+          <div class="pid-card">
+            <b id="pidModeMeaning">P：现在错多少就推多少</b>
+            <p>比例动作像弹簧：误差越大，推力越大。它反应直接，但单靠 P 往往会留下稳态误差。</p>
+          </div>
+        </aside>
+
+        <div>
+          <div class="pid-canvas-wrap">
+            <canvas id="pidCanvas" aria-label="PID 控制器阶跃响应"></canvas>
+          </div>
+          <div class="legend">
+            <span style="color: var(--blue)"><i class="swatch"></i>输出 y：被控制对象的响应</span>
+            <span style="color: var(--orange)"><i class="swatch"></i>控制力 u：控制器推了多大</span>
+            <span><i class="swatch" style="background:#222"></i>虚线：目标 r = 1</span>
+          </div>
+          <div class="pid-metrics">
+            <div class="pid-metric">
+              <span>稳态误差</span>
+              <strong id="pidErrorValue">...</strong>
+            </div>
+            <div class="pid-metric">
+              <span>超调量</span>
+              <strong id="pidOvershootValue">...</strong>
+            </div>
+            <div class="pid-metric">
+              <span>最大控制力</span>
+              <strong id="pidControlValue">...</strong>
+            </div>
+          </div>
+          <div class="pid-side" style="margin-top:10px">
+            <div class="pid-card">
+              <b>P：现在错多少就推多少</b>
+              <p>P 让系统有力气追目标；太小会慢，太大会冲。</p>
+            </div>
+            <div class="pid-card">
+              <b>I：把过去的误差累加起来</b>
+              <p>积分会消除稳态误差，但累太多会让系统冲过头。</p>
+            </div>
+            <div class="pid-card">
+              <b>D：看变化趋势，提前刹车</b>
+              <p>微分像阻尼：输出变化太快时，它会提前压一压，减少超调。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel closed-loop" id="closedLoopLab">
+      <h2 style="margin:0 0 8px;font-size:22px">闭环到底做了什么：目标 r、输出 y、跟踪误差 e</h2>
+      <p style="margin:0;color:var(--muted)">
+        开环 L 告诉你“绕一圈回来变成什么”。闭环才是实际使用时看到的系统：给一个目标 r，输出 y 去追它，差值就是跟踪误差 e。
+      </p>
+      <div class="closed-loop-grid">
+        <div>
+          <div class="closed-loop-canvas-wrap">
+            <canvas id="closedLoopCanvas" aria-label="闭环阶跃响应和跟踪误差"></canvas>
+          </div>
+          <div class="legend">
+            <span style="color: var(--blue)"><i class="swatch"></i>输出 y：系统实际追到哪里</span>
+            <span style="color: var(--red)"><i class="swatch"></i>误差 e：目标 r 减去输出 y</span>
+            <span><i class="swatch" style="background:#222"></i>虚线：目标 r = 1</span>
+          </div>
+        </div>
+
+        <div class="closed-loop-cards">
+          <div class="closed-card">
+            <b>T(s)=L(s)/(1+L(s))：输出 y / 目标 r</b>
+            <p>T 叫互补灵敏度。它回答：目标来了以后，输出 y 最后追成什么样。</p>
+          </div>
+          <div class="closed-card">
+            <b>S(s)=1/(1+L(s))：跟踪误差 e / 目标 r</b>
+            <p>S 叫灵敏度。它回答：闭环还剩多少误差、扰动还能漏进来多少。</p>
+          </div>
+          <div class="closed-card">
+            <b>同一个 K 会同时改变追踪速度和稳定余量</b>
+            <p id="closedLoopMeaning">K 小时动作稳但误差大；K 大时追得猛，但相位裕度会被吃掉。PM≈0° 时不会安静收敛，而是在临界振荡边缘。</p>
+            <div class="closed-metrics">
+              <div class="closed-metric">
+                <span>当前环路增益</span>
+                <strong id="closedLoopGainReadout">K = 8.0</strong>
+              </div>
+              <div class="closed-metric">
+                <span>稳态误差</span>
+                <strong id="closedLoopSteadyError">...</strong>
+              </div>
+              <div class="closed-metric">
+                <span>超调量</span>
+                <strong id="closedLoopOvershoot">...</strong>
+              </div>
+              <div class="closed-metric">
+                <span>调节时间</span>
+                <strong id="closedLoopSettling">...</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel disturbance-lab" id="disturbanceLab">
+      <h2 style="margin:0 0 8px;font-size:22px">扰动 d 和传感器噪声 n：负反馈不是免费午餐</h2>
+      <p style="margin:0;color:var(--muted)">
+        同一个闭环会遇到两类麻烦：外界把输出推偏，叫输出扰动 d；传感器读数带毛刺，叫测量噪声 n。S(s) 压外部扰动，T(s) 会把测量噪声带进闭环。
+      </p>
+      <div class="disturbance-grid">
+        <aside class="lab-controls">
+          <h3 style="margin:0 0 10px;font-size:16px">给系统添麻烦</h3>
+          <div class="control-block">
+            <div class="control-row">
+              <label for="disturbanceSlider">输出扰动 d</label>
+              <span class="value" id="disturbanceValue">0.30</span>
+            </div>
+            <input id="disturbanceSlider" type="range" min="0" max="0.8" value="0.3" step="0.02">
+          </div>
+          <div class="control-block">
+            <div class="control-row">
+              <label for="noiseSlider">测量噪声 n</label>
+              <span class="value" id="noiseValue">0.05</span>
+            </div>
+            <input id="noiseSlider" type="range" min="0" max="0.25" value="0.05" step="0.01">
+          </div>
+          <div class="pid-card">
+            <b id="disturbanceMeaning">S(s) 压外部扰动，T(s) 会把测量噪声带进闭环</b>
+            <p>增益大时，低频扰动通常更容易被压住；但太激进时，噪声和不稳定风险也会变大。</p>
+          </div>
+        </aside>
+
+        <div>
+          <div class="disturbance-canvas-wrap">
+            <canvas id="disturbanceCanvas" aria-label="输出扰动和传感器噪声的闭环影响"></canvas>
+          </div>
+          <div class="legend">
+            <span style="color: var(--blue)"><i class="swatch"></i>输出 y：真实输出</span>
+            <span style="color: var(--red)"><i class="swatch"></i>测量 y+n：控制器看到的信号</span>
+            <span style="color: var(--orange)"><i class="swatch"></i>输出扰动 d：t=5s 后突然出现</span>
+          </div>
+          <div class="disturbance-metrics">
+            <div class="disturbance-metric">
+              <span>扰动残余偏差</span>
+              <strong id="disturbancePeakValue">...</strong>
+            </div>
+            <div class="disturbance-metric">
+              <span>噪声漏到输出</span>
+              <strong id="noiseLeakValue">...</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel root-locus" id="rootLocusLab">
+      <h2 style="margin:0 0 8px;font-size:22px">根轨迹：K 变大时闭环极点怎么走</h2>
+      <p style="margin:0;color:var(--muted)">
+        Bode 和 Nyquist 看的是开环 L(jω)。根轨迹换一个角度：直接看闭环极点。闭环极点来自 1+L(s)=0，所以它和 Nyquist 的 -1 点其实在讲同一件事。
+      </p>
+      <div class="root-locus-grid">
+        <div>
+          <div class="root-locus-canvas-wrap">
+            <canvas id="rootLocusCanvas" aria-label="闭环根轨迹图"></canvas>
+          </div>
+          <div class="legend">
+            <span style="color: var(--purple)"><i class="swatch"></i>紫色轨迹：K 从 0 变大时闭环极点移动</span>
+            <span style="color: var(--red)"><i class="swatch"></i>红叉：当前 K 的闭环极点</span>
+            <span><i class="swatch" style="background:#222"></i>虚轴：稳定边界</span>
+          </div>
+        </div>
+
+        <div class="root-cards">
+          <div class="root-card">
+            <b>左半平面会衰减，右半平面会发散</b>
+            <p>极点的实部像“自然动作的死亡速度”。实部小于 0 会慢慢消失；实部大于 0 会越长越大。</p>
+          </div>
+          <div class="root-card">
+            <b>红叉跑到右半平面，就是闭环开始发散</b>
+            <p>这比 Bode/Nyquist 更像看地图：只要闭环极点越过虚轴到右边，时间响应就不会稳定下来。</p>
+          </div>
+          <div class="root-card">
+            <b>当前闭环极点</b>
+            <p id="rootLocusMeaning">拖动 K，看红叉怎样靠近虚轴、穿过虚轴。</p>
+            <div class="root-readout">
+              <span id="rootPoleReadout">...</span>
+              <span id="rootStabilityReadout">...</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid" id="bodeNyquistLab">
+      <aside class="panel controls">
+        <h2>动手调参</h2>
+        <div class="control-block">
+          <div class="control-row">
+            <label for="gainSlider">环路增益 K</label>
+            <span class="value" id="gainValue">8.0</span>
+          </div>
+          <input id="gainSlider" type="range" min="1.2" max="36" value="8" step="0.1">
+          <div class="preset-grid" aria-label="增益预设">
+            <button type="button" data-gain="4">安全 K=4</button>
+            <button type="button" data-gain="8">偏小 PM K=8</button>
+            <button type="button" data-gain="16.5">临界 K=16.5</button>
+            <button type="button" data-gain="24">不稳定 K=24</button>
+          </div>
+        </div>
+
+        <div class="control-block">
+          <div class="control-row">
+            <label for="freqSlider">正在看的频率 ω</label>
+            <span class="value" id="freqValue">4.09 rad/s</span>
+          </div>
+          <input id="freqSlider" type="range" min="-2" max="2" value="0.61" step="0.005">
+          <button type="button" class="play-button" id="playButton">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path id="playIcon" d="M8 5v14l11-7L8 5Z" fill="currentColor"/>
+            </svg>
+            <span id="playLabel">播放频率扫频</span>
+          </button>
+          <div class="mini-axis" aria-hidden="true">
+            <span class="low">低频：相位慢，幅值大</span>
+            <span class="high">高频：相位落后更多</span>
+          </div>
+        </div>
+
+        <div class="summary" id="marginSummary" aria-live="polite"></div>
+      </aside>
+
+      <section>
+        <div class="charts">
+          <article class="panel chart-card">
+            <h2>1. 幅频图：|L| vs 频率</h2>
+            <div class="canvas-wrap">
+              <canvas id="magCanvas" aria-label="Bode 幅频图"></canvas>
+            </div>
+            <div class="legend">
+              <span style="color: var(--blue)"><i class="swatch"></i>蓝线：增益曲线</span>
+              <span><i class="swatch" style="background:#222"></i>虚线：0 dB，也就是 |L|=1</span>
+            </div>
+          </article>
+
+          <article class="panel chart-card">
+            <h2>2. 相频图：∠L vs 频率</h2>
+            <div class="canvas-wrap">
+              <canvas id="phaseCanvas" aria-label="Bode 相频图"></canvas>
+            </div>
+            <div class="legend">
+              <span style="color: var(--green)"><i class="swatch"></i>绿线：相位曲线</span>
+              <span style="color: var(--red)"><i class="swatch"></i>红线：-180° 危险方向</span>
+            </div>
+          </article>
+
+          <article class="panel chart-card wide">
+            <h2>3. Nyquist：同一个 L(jω) 点在复平面走路</h2>
+            <div class="canvas-wrap short">
+              <canvas id="nyquistCanvas" aria-label="Nyquist 复平面图"></canvas>
+            </div>
+            <div class="legend">
+              <span style="color: var(--purple)"><i class="swatch"></i>紫线：频率从低到高时 L(jω) 的轨迹</span>
+              <span style="color: var(--red)"><i class="swatch"></i>红圈：|L|=1 的圆</span>
+              <span style="color: var(--red)"><i class="swatch"></i>红点：-1，闭环临界点</span>
+              <span style="color: var(--blue)"><i class="swatch"></i>蓝点：当前 ω</span>
+            </div>
+            <p class="chart-note" id="nyquistCircleMeaning">
+              <strong>为什么有红色 1 圆？</strong>
+              <span id="nyquistUnitCircleMeaning">Nyquist 点离原点多远，就是 |L| 多大。所以 |L|=1 的圆表示：误差绕系统一圈回来，大小没变。真正的临界点是 -1+0j；只有在左边那个 -1 点，才同时满足大小没变 + 方向反过来，让 1 + L(jω) = 0。</span>
+            </p>
+            <div class="circle-steps" id="nyquistCircleSteps" aria-label="红色 1 圆的三步含义">
+              <div>
+                <b>1. 从原点量距离</b>
+                <p>点离原点多远，就是环路增益 |L|。</p>
+              </div>
+              <div>
+                <b>2. 半径 1 = 0 dB</b>
+                <p>碰到这个圈，表示绕一圈回来大小没变。</p>
+              </div>
+              <div>
+                <b>3. 左边才危险</b>
+                <p>只有圆左边的 -1 同时是相位 -180°。</p>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+    </section>
+
+    <section class="panel lesson transfer-lab" id="transferFunctionLab">
+      <h2>传递函数 G(s) 到底是什么：把“系统性格”写成一个分式</h2>
+      <p>
+        传递函数把一个控制系统压缩成一个分式：输入进去以后，输出会多快、会不会冲过头、会不会振荡，都藏在分子和分母里。下面这个二阶例子是自动控制里最常见的起点。
+      </p>
+      <div class="intuition-strip" aria-label="极点和零点的白话含义">
+        <div class="intuition-card">
+          <b>极点和零点先别背定义</b>
+          <p id="poleZeroPlainMeaning">先看图：红色叉叉是极点，绿色圆圈是零点。它们都是 s 平面上的位置，不是时间轴上的点。</p>
+        </div>
+        <div class="intuition-card">
+          <b><span class="pole-mark">×</span>极点 = 系统自己会露出来的自然动作</b>
+          <p id="polePlainMeaning">极点靠近虚轴，系统自己的动作消失得慢，容易振；极点越靠左，这个动作死得越快。</p>
+        </div>
+        <div class="intuition-card">
+          <b><span class="zero-mark">o</span>零点 = 某种输入形状会被抵消或改形</b>
+          <p id="zeroPlainMeaning">零点主要改响应开头和相位：它不一定让系统失稳，但会改变“刚开始怎么动”。</p>
+        </div>
+      </div>
+      <div class="lab-grid">
+        <aside class="lab-controls">
+          <h3 style="margin:0 0 10px;font-size:16px">拖动看系统性格怎么变</h3>
+          <div class="control-block">
+            <div class="control-row">
+              <label for="dampingSlider">阻尼比 ζ</label>
+              <span class="value" id="dampingValue">0.45</span>
+            </div>
+            <input id="dampingSlider" type="range" min="0.08" max="1.8" value="0.45" step="0.01">
+          </div>
+          <div class="control-block">
+            <div class="control-row">
+              <label for="naturalSlider">自然频率 ωn</label>
+              <span class="value" id="naturalValue">2.00</span>
+            </div>
+            <input id="naturalSlider" type="range" min="0.5" max="4.5" value="2" step="0.05">
+          </div>
+          <div class="control-block">
+            <div class="control-row">
+              <label for="zeroSlider">零点位置 z0</label>
+              <span class="value" id="zeroValue">4.00</span>
+            </div>
+            <input id="zeroSlider" type="range" min="0.8" max="9" value="4" step="0.1">
+            <div class="preset-grid" aria-label="传递函数预设">
+              <button type="button" data-zeta="0.18" data-wn="2.4" data-zero="5.0">低阻尼</button>
+              <button type="button" data-zeta="1.0" data-wn="2.4" data-zero="5.0">临界阻尼</button>
+              <button type="button" data-zeta="1.45" data-wn="2.0" data-zero="5.0">过阻尼</button>
+              <button type="button" data-zeta="0.55" data-wn="2.2" data-zero="1.2">零点靠近</button>
+            </div>
+          </div>
+
+          <div class="formula-large" id="transferFormula">
+            G(s)=ωn²(1+s/z0)/(s²+2ζωn s+ωn²)
+          </div>
+
+          <div class="tf-values">
+            <div class="tf-value">
+              <b>分母决定极点</b>
+              <span id="dampingMeaning">极点越靠左，系统越快衰减；越靠近虚轴，越容易振。</span>
+            </div>
+            <div class="tf-value">
+              <b>自然频率 ωn</b>
+              <span id="naturalMeaning">ωn 越大，系统像弹簧越硬，反应越快。</span>
+            </div>
+            <div class="tf-value">
+              <b>分子决定零点</b>
+              <span id="zeroMeaning">零点会改变早期形状和相位，就像给输出加一点“提前量”。</span>
+            </div>
+          </div>
+        </aside>
+
+        <div class="lab-charts">
+          <article>
+            <h3 style="margin:0 0 8px;font-size:16px">阶跃响应：突然给一个目标，看输出怎么追</h3>
+            <div class="lab-canvas-wrap">
+              <canvas id="stepCanvas" aria-label="二阶系统阶跃响应"></canvas>
+            </div>
+            <div class="legend">
+              <span style="color: var(--blue)"><i class="swatch"></i>蓝线：输出 y(t)</span>
+              <span><i class="swatch" style="background:#222"></i>虚线：目标值 1</span>
+            </div>
+          </article>
+
+          <article>
+            <h3 style="margin:0 0 8px;font-size:16px">极点-零点图：系统性格地图</h3>
+            <div class="lab-canvas-wrap">
+              <canvas id="poleZeroCanvas" aria-label="极点零点图"></canvas>
+            </div>
+            <div class="legend">
+              <span style="color: var(--red)"><i class="swatch"></i>叉号：极点</span>
+              <span style="color: var(--green)"><i class="swatch"></i>圆圈：零点</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel lesson nyquist-reality" id="nyquistReality">
+      <h2>Nyquist 的现实意义：每一个点都是一次正弦波试探</h2>
+      <p>
+        把系统想成一个黑盒。你往里面送一个频率为 ω 的正弦波，系统会吐出另一个正弦波：可能变大或变小，也可能慢半拍。Nyquist 图上的一个点 L(jω)，就是这次试探的完整答案。
+      </p>
+      <div class="reality-grid">
+        <div>
+          <div class="signal-wrap">
+            <canvas id="signalCanvas" aria-label="正弦输入输出和复数箭头示意"></canvas>
+          </div>
+          <div class="legend">
+            <span style="color: var(--blue)"><i class="swatch"></i>输入：你送进去的正弦波</span>
+            <span style="color: var(--orange)"><i class="swatch"></i>输出：系统返回的正弦波</span>
+            <span style="color: var(--purple)"><i class="swatch"></i>箭头：同一个 L(jω) 复数</span>
+          </div>
+        </div>
+
+        <div class="meaning-cards">
+          <div class="meaning-card">
+            <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <path d="M4 19c4-10 8-10 12 0s8 10 12 0" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+              <path d="M4 10c4 10 8 10 12 0s8-10 12 0" stroke="#1554d1" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+            <div>
+              <b>Nyquist 点不是抽象点。</b>
+              <p>它等于“这个频率的输入正弦波，经过环路以后，变成什么大小、慢了多少”。</p>
+            </div>
+          </div>
+          <div class="meaning-card">
+            <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <circle cx="16" cy="16" r="10" stroke="currentColor" stroke-width="2.2"/>
+              <path d="M16 16h10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+              <path d="M16 16 9 23" stroke="#1554d1" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+            <div>
+              <b>长度 = 增益。</b>
+              <p>当前 <span class="live-number" id="currentMagValue">|L| = 1.00</span>。长度大于 1 表示绕一圈回来更强；小于 1 表示绕一圈会变弱。</p>
+            </div>
+          </div>
+          <div class="meaning-card">
+            <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <path d="M7 24A12 12 0 1 1 24 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+              <path d="m24 7-1 7-6-3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M16 16 8 16" stroke="#c72a2a" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+            <div>
+              <b>角度 = 相位落后。</b>
+              <p>当前 <span class="live-number" id="currentPhaseValue">∠L = -157°</span>。接近 -180° 就是输出几乎反着来。</p>
+            </div>
+          </div>
+          <div class="meaning-card">
+            <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <path d="M7 16h18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+              <path d="m11 10-6 6 6 6" stroke="#c72a2a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="m21 10 6 6-6 6" stroke="#1554d1" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <div>
+              <b>-1 的现实含义。</b>
+              <p id="feedbackMeaning">如果 L(jω) = -1，信号绕环路回来就是同样大小、方向反过来。负反馈的“减掉它”会变成“加回来”。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="equation-box">
+        <span>闭环临界条件</span><br>
+        1 + L(jω) = 0  →  L(jω) = -1<br>
+        这表示在这个频率上，不需要外部输入，环路内部也可能维持一个正弦振荡。
+      </div>
+    </section>
+
+    <section class="lesson-grid">
+      <article class="panel lesson">
+        <h2>怎么读这三张图</h2>
+        <div class="rule-list">
+          <div class="rule">
+            <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <path d="M5 17h21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="m20 10 7 7-7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M7 24V8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+            <div>
+              <b>第一步：先看频率方向。</b>
+              Bode 图的横轴是频率，往右就是 ω 变大。你脑子里要像放电影一样：左边低频开始，点一路往右走。
+            </div>
+          </div>
+          <div class="rule">
+            <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <path d="M6 21c5-1 8-4 11-8s6-5 9-4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+              <path d="M5 16h22" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 4"/>
+              <circle cx="18" cy="12" r="3" fill="currentColor"/>
+            </svg>
+            <div>
+              <b>第二步：找增益交叉频率 ωgc。</b>
+              增益交叉频率就是蓝色幅频曲线碰到 0 dB 的地方，也就是 |L|=1。稳定性常用这里来读。
+            </div>
+          </div>
+          <div class="rule">
+            <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <path d="M6 8c7 0 13 6 20 16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+              <path d="M6 20h20" stroke="#c72a2a" stroke-width="1.8" stroke-dasharray="4 4"/>
+              <path d="M21 13v7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+              <path d="m18 17 3 3 3-3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <div>
+              <b>第三步：在 ωgc 处读相位裕度。</b>
+              相位裕度就是当前相位离 -180° 还差多少。公式是 <span class="formula">PM = 180° + phase(ωgc)</span>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel lesson">
+        <h2>为什么不能只说“0 到 -180° 都安全”</h2>
+        <p>
+          危险不是“相位小于 -180°”这句话本身，而是 <strong>相位接近 -180° 的时候，增益是否还 ≥ 1</strong>。
+        </p>
+        <p>
+          增益 K 变大时，幅频曲线整体上移。结果是 |L|=1 的交点被推到更高频。更高频通常相位落后更多，所以相位裕度会变小，甚至变成负数。
+        </p>
+        <p>
+          换成 Nyquist 语言：K 变大时，整条紫色曲线被放大。如果它从 -1 点左边穿过，就会绕到危险区域。
+        </p>
+        <div class="callout">
+          <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <path d="M7 24h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M10 22 16 8l6 14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M13 17h6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+          </svg>
+          <div>
+            <strong>一句话版本</strong>
+            <p>不要问“某个频率的相位是不是还没到 -180°”。要问：“在 |L|=1 的那个频率，离 -180° 还剩多少？”</p>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="panel lesson" style="margin-top:16px">
+      <h2>四种典型情况</h2>
+      <p>拖动 K，看下面哪张卡被点亮。你会看到增益越大，ωgc 越往右跑，相位裕度越小。</p>
+      <div class="scenario-grid" id="scenarioCards">
+        <div class="scenario safe" data-state="safe">
+          <h3>安全：PM 大</h3>
+          <p>|L|=1 的地方，相位离 -180° 还很远。系统有缓冲，不容易振荡。</p>
+        </div>
+        <div class="scenario watch" data-state="watch">
+          <h3>一般：PM 中等</h3>
+          <p>可以工作，但响应可能更冲、更容易有振铃。工程上要开始留意。</p>
+        </div>
+        <div class="scenario danger" data-state="danger">
+          <h3>危险：PM 很小</h3>
+          <p>还没必然失稳，但离临界很近。元件误差、延迟、模型偏差都可能把它推倒。</p>
+        </div>
+        <div class="scenario unstable" data-state="unstable">
+          <h3>通常不稳定：PM 为负</h3>
+          <p>到 |L|=1 时相位已经超过 -180°。Nyquist 会从 -1 左边穿过。</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const poles = [1, 3, 8];
+    const logMin = -2;
+    const logMax = 2;
+    const freqMin = 10 ** logMin;
+    const freqMax = 10 ** logMax;
+    const samples = Array.from({ length: 620 }, (_, i) => 10 ** (logMin + (i / 619) * (logMax - logMin)));
+
+    const el = {
+      gainSlider: document.getElementById("gainSlider"),
+      freqSlider: document.getElementById("freqSlider"),
+      gainValue: document.getElementById("gainValue"),
+      freqValue: document.getElementById("freqValue"),
+      symbolCanvas: document.getElementById("symbolCanvas"),
+      symbolOptions: document.getElementById("symbolOptions"),
+      symbolTitle: document.getElementById("symbolTitle"),
+      symbolMeaning: document.getElementById("symbolMeaning"),
+      symbolFormula: document.getElementById("symbolFormula"),
+      symbolWhere: document.getElementById("symbolWhere"),
+      learningMapCanvas: document.getElementById("learningMapCanvas"),
+      learningMapTitle: document.getElementById("learningMapTitle"),
+      learningMapBody: document.getElementById("learningMapBody"),
+      learningMapNext: document.getElementById("learningMapNext"),
+      diagnosisCanvas: document.getElementById("diagnosisCanvas"),
+      diagnosisQuestion: document.getElementById("diagnosisQuestion"),
+      diagnosisPrompt: document.getElementById("diagnosisPrompt"),
+      diagnosisOptions: document.getElementById("diagnosisOptions"),
+      diagnosisFeedback: document.getElementById("diagnosisFeedback"),
+      diagnosisProgress: document.getElementById("diagnosisProgress"),
+      loopJourneyCanvas: document.getElementById("loopJourneyCanvas"),
+      journeyStartValue: document.getElementById("journeyStartValue"),
+      journeyControllerValue: document.getElementById("journeyControllerValue"),
+      journeyPlantValue: document.getElementById("journeyPlantValue"),
+      journeySensorValue: document.getElementById("journeySensorValue"),
+      journeyReturnMeaning: document.getElementById("journeyReturnMeaning"),
+      loopCanvas: document.getElementById("loopCanvas"),
+      liveLoopValue: document.getElementById("liveLoopValue"),
+      liveLoopMagnitude: document.getElementById("liveLoopMagnitude"),
+      liveLoopPhase: document.getElementById("liveLoopPhase"),
+      liveLoopFrequency: document.getElementById("liveLoopFrequency"),
+      sPlaneCanvas: document.getElementById("sPlaneCanvas"),
+      sigmaSlider: document.getElementById("sigmaSlider"),
+      sigmaValue: document.getElementById("sigmaValue"),
+      sPlaneOmegaValue: document.getElementById("sPlaneOmegaValue"),
+      sPlaneMeaning: document.getElementById("sPlaneMeaning"),
+      sPlaneOutputValue: document.getElementById("sPlaneOutputValue"),
+      sPlaneMagnitudeValue: document.getElementById("sPlaneMagnitudeValue"),
+      sPlanePhaseValue: document.getElementById("sPlanePhaseValue"),
+      feedbackAlgebraCanvas: document.getElementById("feedbackAlgebraCanvas"),
+      feedbackNegativeButton: document.getElementById("feedbackNegativeButton"),
+      feedbackPositiveButton: document.getElementById("feedbackPositiveButton"),
+      feedbackEquationValue: document.getElementById("feedbackEquationValue"),
+      feedbackDenominatorValue: document.getElementById("feedbackDenominatorValue"),
+      feedbackAlgebraMeaning: document.getElementById("feedbackAlgebraMeaning"),
+      pidCanvas: document.getElementById("pidCanvas"),
+      kpSlider: document.getElementById("kpSlider"),
+      kiSlider: document.getElementById("kiSlider"),
+      kdSlider: document.getElementById("kdSlider"),
+      kpValue: document.getElementById("kpValue"),
+      kiValue: document.getElementById("kiValue"),
+      kdValue: document.getElementById("kdValue"),
+      pidErrorValue: document.getElementById("pidErrorValue"),
+      pidOvershootValue: document.getElementById("pidOvershootValue"),
+      pidControlValue: document.getElementById("pidControlValue"),
+      pidModeMeaning: document.getElementById("pidModeMeaning"),
+      closedLoopCanvas: document.getElementById("closedLoopCanvas"),
+      closedLoopGainReadout: document.getElementById("closedLoopGainReadout"),
+      closedLoopSteadyError: document.getElementById("closedLoopSteadyError"),
+      closedLoopOvershoot: document.getElementById("closedLoopOvershoot"),
+      closedLoopSettling: document.getElementById("closedLoopSettling"),
+      closedLoopMeaning: document.getElementById("closedLoopMeaning"),
+      disturbanceCanvas: document.getElementById("disturbanceCanvas"),
+      disturbanceSlider: document.getElementById("disturbanceSlider"),
+      noiseSlider: document.getElementById("noiseSlider"),
+      disturbanceValue: document.getElementById("disturbanceValue"),
+      noiseValue: document.getElementById("noiseValue"),
+      disturbancePeakValue: document.getElementById("disturbancePeakValue"),
+      noiseLeakValue: document.getElementById("noiseLeakValue"),
+      disturbanceMeaning: document.getElementById("disturbanceMeaning"),
+      rootLocusCanvas: document.getElementById("rootLocusCanvas"),
+      rootPoleReadout: document.getElementById("rootPoleReadout"),
+      rootLocusMeaning: document.getElementById("rootLocusMeaning"),
+      rootStabilityReadout: document.getElementById("rootStabilityReadout"),
+      magCanvas: document.getElementById("magCanvas"),
+      phaseCanvas: document.getElementById("phaseCanvas"),
+      nyquistCanvas: document.getElementById("nyquistCanvas"),
+      signalCanvas: document.getElementById("signalCanvas"),
+      polePlainMeaning: document.getElementById("polePlainMeaning"),
+      zeroPlainMeaning: document.getElementById("zeroPlainMeaning"),
+      poleZeroPlainMeaning: document.getElementById("poleZeroPlainMeaning"),
+      dampingSlider: document.getElementById("dampingSlider"),
+      naturalSlider: document.getElementById("naturalSlider"),
+      zeroSlider: document.getElementById("zeroSlider"),
+      dampingValue: document.getElementById("dampingValue"),
+      naturalValue: document.getElementById("naturalValue"),
+      zeroValue: document.getElementById("zeroValue"),
+      transferFormula: document.getElementById("transferFormula"),
+      dampingMeaning: document.getElementById("dampingMeaning"),
+      naturalMeaning: document.getElementById("naturalMeaning"),
+      zeroMeaning: document.getElementById("zeroMeaning"),
+      stepCanvas: document.getElementById("stepCanvas"),
+      poleZeroCanvas: document.getElementById("poleZeroCanvas"),
+      marginSummary: document.getElementById("marginSummary"),
+      currentMagValue: document.getElementById("currentMagValue"),
+      currentPhaseValue: document.getElementById("currentPhaseValue"),
+      feedbackMeaning: document.getElementById("feedbackMeaning"),
+      scenarioCards: document.getElementById("scenarioCards"),
+      playButton: document.getElementById("playButton"),
+      playIcon: document.getElementById("playIcon"),
+      playLabel: document.getElementById("playLabel"),
+    };
+
+    let isPlaying = false;
+    let playDirection = 1;
+    let lastFrame = 0;
+    let feedbackSign = "negative";
+    let activeSymbolKey = "signals";
+    let activeLearningNode = "signals";
+    let learningMapHitZones = [];
+    let activeDiagnosisIndex = 0;
+    let selectedDiagnosisAnswer = null;
+
+    const symbolGroups = [
+      {
+        key: "signals",
+        title: "r / e / u / y",
+        short: "信号",
+        meaning: "r 是你想要的目标；y 是实际输出；e 是目标和测量值的差；u 是控制器真正发出的动作。",
+        formula: "e = r - y_m, u = C(s)e, y = G(s)u",
+        where: "先看闭环响应和 PID，因为这些符号就是“目标、误差、控制动作、输出”的时间故事。",
+        targetId: "closedLoopLab",
+        focus: ["r", "sum", "e", "u", "y"],
+      },
+      {
+        key: "blocks",
+        title: "C(s) / G(s) / H(s)",
+        short: "模块",
+        meaning: "C(s) 是控制器，G(s) 是被控对象，H(s) 是传感器或测量环节。",
+        formula: "L(s) = C(s)G(s)H(s)",
+        where: "先看第 0 步的 L(s) 旅程：误差信号依次经过 C、G、H，一圈回来才叫环路。",
+        targetId: "loopPrimer",
+        focus: ["C", "G", "H"],
+      },
+      {
+        key: "loop",
+        title: "L(s)",
+        short: "环路",
+        meaning: "L(s) 是把闭环切开以后，误差信号绕系统一圈得到的总复数倍数。",
+        formula: "L(s)=C(s)G(s)H(s), 频域写成 L(jω)",
+        where: "先看 L(s) primer，再看 Bode/Nyquist；Bode 和 Nyquist 画的都是同一个 L(jω)。",
+        targetId: "loopPrimer",
+        focus: ["loop", "C", "G", "H"],
+      },
+      {
+        key: "closed",
+        title: "T(s) / S(s)",
+        short: "闭环",
+        meaning: "T(s) 看输出怎样追目标；S(s) 看误差、扰动还剩多少。",
+        formula: "T(s)=L(s)/(1+L(s)), S(s)=1/(1+L(s))",
+        where: "先看闭环模块和扰动/噪声模块，因为 T 和 S 是负反馈真正交给输出与误差的结果。",
+        targetId: "closedLoopLab",
+        focus: ["closed", "y", "sum"],
+      },
+      {
+        key: "pz",
+        title: "极点 / 零点",
+        short: "结构",
+        meaning: "极点来自分母，决定系统自己的自然动作；零点来自分子，改变输入怎样穿过系统。",
+        formula: "分母 = 0 得极点；分子 = 0 得零点",
+        where: "去看传递函数和根轨迹：极点往右半平面走，时间响应就会越来越危险。",
+        targetId: "transferFunctionLab",
+        focus: ["den", "num", "roots"],
+      },
+      {
+        key: "margins",
+        title: "PM / GM",
+        short: "裕度",
+        meaning: "PM 是在 |L|=1 时，相位离 -180° 还有多远；GM 是在相位 -180° 时，增益离 1 还有多远。",
+        formula: "PM = 180° + ∠L(jωgc), GM 看 ωpc 处的 |L|",
+        where: "去看 Bode/Nyquist：裕度不是新系统，而是从同一个 L(jω) 读出来的安全距离。",
+        targetId: "bodeNyquistLab",
+        focus: ["margins", "loop"],
+      },
+    ];
+
+    const learningMapNodes = [
+      {
+        key: "signals",
+        label: "r/e/y",
+        title: "从目标 r 到误差 e",
+        targetId: "closedLoopLab",
+        body: "控制系统先比较“想要的目标 r”和“测到的输出 y_m”。差出来的 e 才送进控制器。",
+        next: "下一步看环路增益 L(s)：误差信号绕系统一圈会变成什么。",
+      },
+      {
+        key: "loop",
+        label: "L(s)",
+        title: "环路增益 L(s)",
+        targetId: "loopPrimer",
+        body: "L(s) 不是最终输出，而是误差信号绕 C、G、H 一圈后被乘上的总倍数。",
+        next: "下一步看 s 平面 / jω 轴：为什么频率分析要把 s 换成 jω。",
+      },
+      {
+        key: "splane",
+        label: "s/jω",
+        title: "s 平面 / jω 轴",
+        targetId: "sPlaneBridge",
+        body: "s = σ + jω。σ 负责衰减或增长，ω 负责正弦频率。Bode/Nyquist 只沿 jω 轴扫频。",
+        next: "下一步看 1+L(s) 分母：闭环危险条件从哪里来。",
+      },
+      {
+        key: "denominator",
+        label: "1+L",
+        title: "1+L(s) 分母",
+        targetId: "feedbackAlgebraLab",
+        body: "负反馈比较点的减号推到代数里，会让闭环分母变成 1+L(s)。所以 L=-1 是临界点。",
+        next: "下一步看控制器 C(s)：P/I/D 怎么改变这个 L。",
+      },
+      {
+        key: "controller",
+        label: "C(s)",
+        title: "控制器 C(s)",
+        targetId: "pidLab",
+        body: "控制器决定误差 e 会被怎样处理。P 给力气，I 消掉长期误差，D 提前刹车。",
+        next: "下一步看闭环 T(s) / S(s)：实际输出、误差、扰动会怎样。",
+      },
+      {
+        key: "closed",
+        label: "T/S",
+        title: "闭环 T(s) / 灵敏度 S(s)",
+        targetId: "closedLoopLab",
+        body: "T(s) 看输出如何追目标；S(s) 看误差和扰动还剩多少。它们都共享同一个 1+L(s) 分母。",
+        next: "下一步看极点零点：分母和分子怎样塑造系统性格。",
+      },
+      {
+        key: "poles",
+        label: "P/Z",
+        title: "极点零点",
+        targetId: "transferFunctionLab",
+        body: "极点来自分母，决定系统自己的自然动作；零点来自分子，改变响应开头和相位。",
+        next: "下一步看 Bode / Nyquist：把这些性格沿频率扫出来。",
+      },
+      {
+        key: "frequency",
+        label: "Bode/Ny",
+        title: "Bode / Nyquist",
+        targetId: "bodeNyquistLab",
+        body: "Bode 把 |L| 和相位分开看；Nyquist 把同一个 L(jω) 点放到复平面里看，重点是离 -1 多近。",
+        next: "回到开头复盘：先看 L，再看 1+L，最后看 Bode/Nyquist。",
+      },
+    ];
+
+    const diagnosisAnswers = [
+      { key: "poles", label: "看闭环极点", short: "极点", targetId: "rootLocusLab", color: "#1554d1" },
+      { key: "bode", label: "看 Bode / Nyquist", short: "频域", targetId: "bodeNyquistLab", color: "#5f3dc4" },
+      { key: "lowLoop", label: "看低频 L 和 S(s)", short: "低频 L", targetId: "closedLoopLab", color: "#087a3a" },
+      { key: "highT", label: "看高频 T(s)", short: "高频 T", targetId: "disturbanceLab", color: "#b35d00" },
+      { key: "denominator", label: "看 1+L(s)", short: "1+L", targetId: "feedbackAlgebraLab", color: "#c72a2a" },
+    ];
+
+    const diagnosisCases = [
+      {
+        symptom: "输出追得慢但不振荡",
+        clue: "像小车慢慢靠近目标，没有明显来回摆。",
+        answer: "poles",
+        why: "这种现象先看闭环极点。极点在左半平面但离虚轴近，系统会稳定却慢。",
+      },
+      {
+        symptom: "增益一加大，输出开始来回摆",
+        clue: "K 变大后，系统速度变快，但开始振荡甚至发散。",
+        answer: "bode",
+        why: "先看 Bode / Nyquist。K 会推高 |L|，在 |L|=1 的地方相位可能太接近 -180°，PM 变小。",
+      },
+      {
+        symptom: "稳态误差一直消不掉",
+        clue: "过了很久，输出仍然差一点到不了目标。",
+        answer: "lowLoop",
+        why: "先看低频 L 和 S(s)。低频 L 越大，S=1/(1+L) 越小，长期误差越容易被压住。",
+      },
+      {
+        symptom: "传感器噪声一大，输出高频抖",
+        clue: "目标没变，但测量噪声让输出出现细碎抖动。",
+        answer: "highT",
+        why: "先看高频 T(s)。测量噪声经由互补灵敏度 T 进入闭环，高频 T 太大就会把噪声带进去。",
+      },
+      {
+        symptom: "分母快变成 0，闭环要爆",
+        clue: "你怀疑系统不是慢，而是闭环方程接近临界。",
+        answer: "denominator",
+        why: "直接看 1+L(s)。负反馈闭环分母是 1+L(s)，当 L 接近 -1 时，分母接近 0。",
+      },
+    ];
+
+    function plantResponse(w, gain = Number(el.gainSlider.value)) {
+      const phaseRad = -poles.reduce((sum, pole) => sum + Math.atan(w / pole), 0);
+      const baseMag = 1 / Math.sqrt(poles.reduce((prod, pole) => prod * (1 + (w / pole) ** 2), 1));
+      const mag = gain * baseMag;
+      return {
+        w,
+        mag,
+        db: 20 * Math.log10(mag),
+        phaseDeg: phaseRad * 180 / Math.PI,
+        re: mag * Math.cos(phaseRad),
+        im: mag * Math.sin(phaseRad),
+      };
+    }
+
+    function complexMultiply(a, b) {
+      return {
+        re: a.re * b.re - a.im * b.im,
+        im: a.re * b.im + a.im * b.re,
+      };
+    }
+
+    function loopAtS(sigma, omega, gain = Number(el.gainSlider.value)) {
+      const denominator = poles.reduce(
+        (product, pole) => complexMultiply(product, { re: sigma + pole, im: omega }),
+        { re: 1, im: 0 }
+      );
+      const denomNorm = denominator.re ** 2 + denominator.im ** 2;
+      const re = gain * denominator.re / denomNorm;
+      const im = -gain * denominator.im / denomNorm;
+      const mag = Math.hypot(re, im);
+      const phaseDeg = Math.atan2(im, re) * 180 / Math.PI;
+      return { sigma, omega, re, im, mag, phaseDeg };
+    }
+
+    function complexFromPolar(mag, phaseDeg) {
+      const phase = phaseDeg * Math.PI / 180;
+      return {
+        re: mag * Math.cos(phase),
+        im: mag * Math.sin(phase),
+        mag,
+        phaseDeg,
+      };
+    }
+
+    function formatComplex(value) {
+      return `${value.re.toFixed(2)} ${value.im >= 0 ? "+" : "-"} ${Math.abs(value.im).toFixed(2)}j`;
+    }
+
+    function formatPolar(value) {
+      return `${value.mag.toFixed(2)}∠${value.phaseDeg.toFixed(1)}°`;
+    }
+
+    function loopStageValues(w, gain) {
+      const plantOnly = plantResponse(w, 1);
+      const start = { label: "试探信号 e", value: complexFromPolar(1, 0), detail: "e = 1∠0°" };
+      const afterController = { label: "经过 C(s)", value: complexFromPolar(gain, 0), detail: `C(s)=K=${gain.toFixed(1)}` };
+      const afterPlant = {
+        label: "经过 G(s)",
+        value: complexFromPolar(gain * plantOnly.mag, plantOnly.phaseDeg),
+        detail: "G(s) 让信号变小并产生滞后",
+      };
+      const afterSensor = {
+        label: "回到比较点",
+        value: complexFromPolar(gain * plantOnly.mag, plantOnly.phaseDeg),
+        detail: "本例 H(s)=1，所以测量值不再改变",
+      };
+
+      return [start, afterController, afterPlant, afterSensor];
+    }
+
+    function findGainCross(gain) {
+      const f = (w) => plantResponse(w, gain).mag - 1;
+      if (f(freqMin) < 0) return null;
+      if (f(freqMax) > 0) return null;
+      let lo = freqMin;
+      let hi = freqMax;
+      for (let i = 0; i < 80; i += 1) {
+        const mid = Math.sqrt(lo * hi);
+        if (f(mid) > 0) lo = mid;
+        else hi = mid;
+      }
+      return Math.sqrt(lo * hi);
+    }
+
+    function findPhaseCross() {
+      let lo = freqMin;
+      let hi = freqMax;
+      for (let i = 0; i < 80; i += 1) {
+        const mid = Math.sqrt(lo * hi);
+        if (plantResponse(mid, 1).phaseDeg > -180) lo = mid;
+        else hi = mid;
+      }
+      return Math.sqrt(lo * hi);
+    }
+
+    const phaseCross = findPhaseCross();
+
+    function setCanvas(canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(1, Math.round(rect.width * dpr));
+      canvas.height = Math.max(1, Math.round(rect.height * dpr));
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, width: rect.width, height: rect.height };
+    }
+
+    function map(value, a, b, c, d) {
+      return c + ((value - a) / (b - a)) * (d - c);
+    }
+
+    function xForW(w, left, right) {
+      return map(Math.log10(w), logMin, logMax, left, right);
+    }
+
+    function drawLearningMap() {
+      const plot = setCanvas(el.learningMapCanvas);
+      const ctx = plot.ctx;
+      const width = plot.width;
+      const height = plot.height;
+      const compact = width < 620;
+      const activeIndex = Math.max(0, learningMapNodes.findIndex((node) => node.key === activeLearningNode));
+      const rows = compact ? 4 : 2;
+      const cols = compact ? 2 : 4;
+      const padX = compact ? 18 : 30;
+      const padY = compact ? 20 : 32;
+      const gapX = compact ? 12 : 18;
+      const gapY = compact ? 16 : 28;
+      const nodeW = (width - padX * 2 - gapX * (cols - 1)) / cols;
+      const nodeH = compact ? 46 : 58;
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+      learningMapHitZones = [];
+
+      const points = learningMapNodes.map((node, index) => {
+        const col = index % cols;
+        const row = Math.floor(index / cols);
+        return {
+          node,
+          index,
+          x: padX + col * (nodeW + gapX),
+          y: padY + row * (nodeH + gapY),
+          w: nodeW,
+          h: nodeH,
+        };
+      });
+
+      ctx.strokeStyle = "#bdc9df";
+      ctx.lineWidth = 2;
+      points.forEach((point, index) => {
+        const next = points[index + 1];
+        if (!next) return;
+        const fromX = point.x + point.w;
+        const fromY = point.y + point.h / 2;
+        const toX = next.x;
+        const toY = next.y + next.h / 2;
+        if (Math.abs(toY - fromY) < 2) {
+          drawArrow(ctx, fromX + 3, fromY, toX - 3, toY, "#bdc9df");
+        } else {
+          const midY = fromY + (toY - fromY) / 2;
+          ctx.beginPath();
+          ctx.moveTo(point.x + point.w / 2, fromY + point.h / 2);
+          ctx.lineTo(point.x + point.w / 2, midY);
+          ctx.lineTo(next.x + next.w / 2, midY);
+          ctx.lineTo(next.x + next.w / 2, toY - next.h / 2);
+          ctx.stroke();
+        }
+      });
+
+      points.forEach((point) => {
+        const isActive = point.index === activeIndex;
+        ctx.fillStyle = isActive ? "#eef4ff" : "#f7f9fd";
+        ctx.strokeStyle = isActive ? "#1554d1" : "#d9e0ec";
+        ctx.lineWidth = isActive ? 2.2 : 1.4;
+        ctx.beginPath();
+        ctx.roundRect(point.x, point.y, point.w, point.h, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = isActive ? "#1554d1" : "#162033";
+        ctx.font = `bold ${compact ? 13 : 15}px Avenir Next, PingFang SC, sans-serif`;
+        ctx.fillText(point.node.label, point.x + 12, point.y + (compact ? 20 : 25));
+        ctx.fillStyle = "#5e6b82";
+        ctx.font = `${compact ? 11 : 12}px Avenir Next, PingFang SC, sans-serif`;
+        ctx.fillText(point.node.title.slice(0, compact ? 9 : 13), point.x + 12, point.y + (compact ? 37 : 44));
+
+        learningMapHitZones.push(point);
+      });
+    }
+
+    function updateLearningMap(scrollToTarget = false) {
+      const node = learningMapNodes.find((item) => item.key === activeLearningNode) || learningMapNodes[0];
+      el.learningMapTitle.textContent = node.title;
+      el.learningMapBody.textContent = node.body;
+      el.learningMapNext.innerHTML = `<strong>${node.next}</strong>`;
+      document.querySelectorAll("[data-learning-node]").forEach((button) => {
+        button.classList.toggle("active", button.dataset.learningNode === node.key);
+      });
+
+      drawLearningMap();
+
+      if (scrollToTarget) {
+        document.getElementById(node.targetId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+
+    function selectLearningNode(key, scrollToTarget = false) {
+      const node = learningMapNodes.find((item) => item.key === key);
+      if (!node) return;
+      activeLearningNode = node.key;
+      updateLearningMap(scrollToTarget);
+    }
+
+    function drawDiagnosisQuiz() {
+      const plot = setCanvas(el.diagnosisCanvas);
+      const ctx = plot.ctx;
+      const width = plot.width;
+      const height = plot.height;
+      const compact = width < 560;
+      const current = diagnosisCases[activeDiagnosisIndex];
+      const correctAnswer = diagnosisAnswers.find((answer) => answer.key === current.answer);
+      const selectedAnswer = diagnosisAnswers.find((answer) => answer.key === selectedDiagnosisAnswer);
+      const fittedText = (text, maxWidth) => {
+        if (ctx.measureText(text).width <= maxWidth) return text;
+        let output = text;
+        while (output.length > 2 && ctx.measureText(`${output}...`).width > maxWidth) {
+          output = output.slice(0, -1);
+        }
+        return `${output}...`;
+      };
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.fillStyle = "#162033";
+      ctx.font = "bold 15px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText("把现象翻译成要看的图层", 18, 24);
+      ctx.fillStyle = "#5e6b82";
+      ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText(`题 ${activeDiagnosisIndex + 1}/${diagnosisCases.length}`, 18, 44);
+
+      const symptomBox = compact
+        ? { x: 18, y: 58, w: width - 36, h: 68 }
+        : { x: 24, y: 82, w: Math.min(250, width * 0.34), h: 112 };
+      ctx.fillStyle = "#f4f8ff";
+      ctx.strokeStyle = "#bfd1f6";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(symptomBox.x, symptomBox.y, symptomBox.w, symptomBox.h, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#1554d1";
+      ctx.font = "bold 13px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText("现象", symptomBox.x + 12, symptomBox.y + 22);
+      ctx.fillStyle = "#162033";
+      ctx.font = "bold 14px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText(fittedText(current.symptom, symptomBox.w - 24), symptomBox.x + 12, symptomBox.y + 44);
+      ctx.fillStyle = "#5e6b82";
+      ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText(fittedText(current.clue, symptomBox.w - 24), symptomBox.x + 12, symptomBox.y + (compact ? 58 : 68));
+
+      const cardGap = compact ? 8 : 12;
+      const cols = compact ? 2 : 2;
+      const cardAreaX = compact ? 18 : symptomBox.x + symptomBox.w + 54;
+      const cardAreaY = compact ? 146 : 70;
+      const cardW = compact
+        ? (width - 36 - cardGap) / 2
+        : (width - cardAreaX - 24 - cardGap) / 2;
+      const cardH = compact ? 44 : 62;
+      const answerCards = diagnosisAnswers.map((answer, index) => {
+        const col = index % cols;
+        const row = Math.floor(index / cols);
+        return {
+          answer,
+          x: cardAreaX + col * (cardW + cardGap),
+          y: cardAreaY + row * (cardH + cardGap),
+          w: cardW,
+          h: cardH,
+        };
+      });
+
+      answerCards.forEach((card) => {
+        const isCorrect = selectedDiagnosisAnswer && card.answer.key === current.answer;
+        const isWrong = selectedDiagnosisAnswer === card.answer.key && card.answer.key !== current.answer;
+        ctx.fillStyle = isCorrect ? "#effaf3" : isWrong ? "#fff2f2" : "#f7f9fd";
+        ctx.strokeStyle = isCorrect ? "#087a3a" : isWrong ? "#c72a2a" : "#d9e0ec";
+        ctx.lineWidth = isCorrect || isWrong ? 2 : 1.3;
+        ctx.beginPath();
+        ctx.roundRect(card.x, card.y, card.w, card.h, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = isCorrect ? "#087a3a" : isWrong ? "#c72a2a" : "#162033";
+        ctx.font = `bold ${compact ? 12 : 14}px Avenir Next, PingFang SC, sans-serif`;
+        ctx.fillText(fittedText(card.answer.label, card.w - 18), card.x + 10, card.y + (compact ? 21 : 25));
+        ctx.fillStyle = "#5e6b82";
+        ctx.font = `${compact ? 11 : 12}px Avenir Next, PingFang SC, sans-serif`;
+        ctx.fillText(card.answer.short, card.x + 10, card.y + card.h - 12);
+      });
+
+      if (selectedAnswer) {
+        const correctCard = answerCards.find((card) => card.answer.key === current.answer);
+        const startX = compact ? symptomBox.x + symptomBox.w / 2 : symptomBox.x + symptomBox.w;
+        const startY = compact ? symptomBox.y + symptomBox.h : symptomBox.y + symptomBox.h / 2;
+        const endX = compact ? correctCard.x + correctCard.w / 2 : correctCard.x;
+        const endY = compact ? correctCard.y : correctCard.y + correctCard.h / 2;
+        drawArrow(ctx, startX, startY + (compact ? 8 : 0), endX, endY - (compact ? 8 : 0), correctAnswer.color);
+        ctx.fillStyle = correctAnswer.color;
+        ctx.font = "bold 12px Avenir Next, PingFang SC, sans-serif";
+        ctx.fillText("正确诊断路线", compact ? Math.max(20, endX - 48) : startX + 14, compact ? endY - 14 : endY - 12);
+      }
+    }
+
+    function updateDiagnosisQuiz() {
+      const current = diagnosisCases[activeDiagnosisIndex];
+      const correctAnswer = diagnosisAnswers.find((answer) => answer.key === current.answer);
+      const selectedAnswer = diagnosisAnswers.find((answer) => answer.key === selectedDiagnosisAnswer);
+      el.diagnosisProgress.textContent = `题 ${activeDiagnosisIndex + 1} / ${diagnosisCases.length}`;
+      el.diagnosisQuestion.textContent = current.symptom;
+      el.diagnosisPrompt.textContent = `先读现象，再选你要看的图：${current.clue}`;
+      el.diagnosisOptions.innerHTML = diagnosisAnswers.map((answer) => {
+        const state = !selectedDiagnosisAnswer
+          ? "pending"
+          : answer.key === current.answer
+            ? "correct"
+            : answer.key === selectedDiagnosisAnswer
+              ? "wrong"
+              : "pending";
+        const pressed = answer.key === selectedDiagnosisAnswer ? "true" : "false";
+        return `<button type="button" class="${state}" data-diagnosis-answer="${answer.key}" aria-pressed="${pressed}">${answer.label}</button>`;
+      }).join("");
+
+      document.querySelectorAll("[data-diagnosis-answer]").forEach((button) => {
+        button.addEventListener("click", () => selectDiagnosisAnswer(button.dataset.diagnosisAnswer));
+      });
+
+      if (!selectedAnswer) {
+        el.diagnosisFeedback.className = "diagnosis-feedback";
+        el.diagnosisFeedback.innerHTML = "<p>选一项后，这里会告诉你为什么。</p>";
+      } else if (selectedAnswer.key === current.answer) {
+        el.diagnosisFeedback.className = "diagnosis-feedback good";
+        el.diagnosisFeedback.innerHTML = `<p><strong>判断正确：${correctAnswer.label}</strong><br>${current.why}</p>`;
+      } else {
+        el.diagnosisFeedback.className = "diagnosis-feedback bad";
+        el.diagnosisFeedback.innerHTML = `<p><strong>再想一步：你选的是 ${selectedAnswer.label}</strong><br>这题更应该${correctAnswer.label}。${current.why}</p>`;
+      }
+
+      drawDiagnosisQuiz();
+    }
+
+    function selectDiagnosisAnswer(answerKey) {
+      if (!diagnosisAnswers.some((answer) => answer.key === answerKey)) return;
+      selectedDiagnosisAnswer = answerKey;
+      updateDiagnosisQuiz();
+    }
+
+    function changeDiagnosisCase(delta) {
+      activeDiagnosisIndex = (activeDiagnosisIndex + delta + diagnosisCases.length) % diagnosisCases.length;
+      selectedDiagnosisAnswer = null;
+      updateDiagnosisQuiz();
+    }
+
+    function drawFrame(ctx, width, height, options) {
+      const { left, right, top, bottom, titleX, titleY } = options;
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+      ctx.strokeStyle = "#d9e0ec";
+      ctx.lineWidth = 1;
+
+      for (let p = -2; p <= 2; p += 1) {
+        const x = xForW(10 ** p, left, right);
+        ctx.beginPath();
+        ctx.moveTo(x, top);
+        ctx.lineTo(x, bottom);
+        ctx.stroke();
+      }
+
+      for (let i = 0; i <= 4; i += 1) {
+        const y = map(i, 0, 4, top, bottom);
+        ctx.beginPath();
+        ctx.moveTo(left, y);
+        ctx.lineTo(right, y);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = "#172033";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(left, bottom);
+      ctx.lineTo(right, bottom);
+      ctx.moveTo(left, top);
+      ctx.lineTo(left, bottom);
+      ctx.stroke();
+
+      ctx.fillStyle = "#42526e";
+      ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText(titleX, right - 84, bottom + 30);
+      ctx.save();
+      ctx.translate(18, top + 82);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText(titleY, 0, 0);
+      ctx.restore();
+    }
+
+    function drawPolyline(ctx, points, color, width = 2.5) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      points.forEach((point, index) => {
+        if (index === 0) ctx.moveTo(point.x, point.y);
+        else ctx.lineTo(point.x, point.y);
+      });
+      ctx.stroke();
+    }
+
+    function drawDot(ctx, x, y, color, label, labelDx = 10, labelDy = -10) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x, y, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      if (label) {
+        ctx.fillStyle = color;
+        ctx.font = "bold 13px Avenir Next, PingFang SC, sans-serif";
+        ctx.fillText(label, x + labelDx, y + labelDy);
+      }
+    }
+
+    function drawArrow(ctx, x1, y1, x2, y2, color) {
+      const angle = Math.atan2(y2 - y1, x2 - x1);
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - 8 * Math.cos(angle - Math.PI / 6), y2 - 8 * Math.sin(angle - Math.PI / 6));
+      ctx.lineTo(x2 - 8 * Math.cos(angle + Math.PI / 6), y2 - 8 * Math.sin(angle + Math.PI / 6));
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function drawSymbolDecoder() {
+      const group = symbolGroups.find((item) => item.key === activeSymbolKey) || symbolGroups[0];
+      const plot = setCanvas(el.symbolCanvas);
+      const ctx = plot.ctx;
+      const width = plot.width;
+      const height = plot.height;
+      const compact = width < 560;
+      const focus = (key) => group.focus.includes(key);
+      const fittedText = (text, maxWidth) => {
+        if (ctx.measureText(text).width <= maxWidth) return text;
+        let output = text;
+        while (output.length > 2 && ctx.measureText(`${output}...`).width > maxWidth) {
+          output = output.slice(0, -1);
+        }
+        return `${output}...`;
+      };
+      const box = (x, y, w, h, label, key, sub = "") => {
+        const active = focus(key);
+        ctx.fillStyle = active ? "#eef4ff" : "#f7f9fd";
+        ctx.strokeStyle = active ? "#1554d1" : "#d9e0ec";
+        ctx.lineWidth = active ? 2.2 : 1.2;
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = active ? "#1554d1" : "#162033";
+        ctx.font = `bold ${compact ? 13 : 15}px Avenir Next, PingFang SC, sans-serif`;
+        ctx.fillText(label, x + 10, y + 24);
+        if (sub) {
+          ctx.fillStyle = "#5e6b82";
+          ctx.font = `${compact ? 11 : 12}px Avenir Next, PingFang SC, sans-serif`;
+          ctx.fillText(sub, x + 10, y + h - 12);
+        }
+      };
+      const label = (text, x, y, key, color = "#5e6b82") => {
+        ctx.fillStyle = focus(key) ? "#1554d1" : color;
+        ctx.font = `bold ${compact ? 12 : 13}px Avenir Next, PingFang SC, sans-serif`;
+        ctx.fillText(text, x, y);
+      };
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = "#162033";
+      ctx.font = "bold 15px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText("闭环系统里的字母地图", 18, 24);
+      ctx.fillStyle = "#5e6b82";
+      ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText(fittedText(group.meaning, width - 36), 18, 44);
+
+      const midY = compact ? 118 : 130;
+      const sumX = compact ? 62 : 96;
+      const cX = compact ? 106 : 166;
+      const blockW = compact ? 64 : 96;
+      const blockH = compact ? 42 : 48;
+      const gX = compact ? width - 126 : width - 260;
+      const yX = compact ? width - 32 : width - 70;
+      const hX = compact ? Math.max(118, width / 2 - 42) : width / 2 - 48;
+      const hY = compact ? 194 : 190;
+
+      label("r", 24, midY - 12, "r", "#1554d1");
+      drawArrow(ctx, 36, midY, sumX - 18, midY, focus("r") ? "#1554d1" : "#bdc9df");
+      ctx.fillStyle = focus("sum") ? "#eef4ff" : "#ffffff";
+      ctx.strokeStyle = focus("sum") ? "#1554d1" : "#162033";
+      ctx.lineWidth = focus("sum") ? 2.2 : 1.5;
+      ctx.beginPath();
+      ctx.arc(sumX, midY, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      label("+", sumX - 5, midY - 20, "sum", "#162033");
+      label("-", sumX + 14, midY + 6, "sum", "#162033");
+      label("e", sumX + 24, midY - 12, "e", "#1554d1");
+      drawArrow(ctx, sumX + 18, midY, cX - 6, midY, focus("e") ? "#1554d1" : "#bdc9df");
+
+      box(cX, midY - blockH / 2, blockW, blockH, "C(s)", "C", "控制器");
+      label("u", cX + blockW + 8, midY - 12, "u", "#1554d1");
+      drawArrow(ctx, cX + blockW, midY, gX - 8, midY, focus("u") || focus("loop") ? "#1554d1" : "#bdc9df");
+      box(gX, midY - blockH / 2, blockW, blockH, "G(s)", "G", "对象");
+      drawArrow(ctx, gX + blockW, midY, yX - 8, midY, focus("y") ? "#1554d1" : "#bdc9df");
+      label("y", yX, midY - 12, "y", "#1554d1");
+
+      ctx.strokeStyle = focus("loop") || focus("H") ? "#1554d1" : "#bdc9df";
+      ctx.lineWidth = focus("loop") ? 2.6 : 2;
+      ctx.beginPath();
+      ctx.moveTo(yX - 8, midY);
+      ctx.lineTo(yX - 8, hY);
+      ctx.lineTo(hX + blockW, hY);
+      ctx.stroke();
+      box(hX, hY - blockH / 2, blockW, blockH, "H(s)", "H", "测量");
+      drawArrow(ctx, hX, hY, sumX, hY, focus("H") || focus("loop") ? "#1554d1" : "#bdc9df");
+      drawArrow(ctx, sumX, hY, sumX, midY + 18, focus("H") || focus("loop") ? "#1554d1" : "#bdc9df");
+
+      const formulaY = compact ? height - 55 : height - 52;
+      ctx.fillStyle = "#f7f9fd";
+      ctx.strokeStyle = focus("closed") || focus("den") || focus("num") || focus("margins") ? "#bfd1f6" : "#d9e0ec";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(18, formulaY - 32, width - 36, 46, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = focus("pz") || focus("den") || focus("num") || focus("roots") ? "#087a3a" : "#162033";
+      ctx.font = `bold ${compact ? 12 : 13}px Avenir Next, PingFang SC, sans-serif`;
+      ctx.fillText(compact ? "G(s)=分子/分母" : "G(s) = 分子 / 分母；极点看分母，零点看分子", 30, formulaY - 9);
+      ctx.fillStyle = focus("closed") || focus("margins") ? "#1554d1" : "#5e6b82";
+      ctx.font = `${compact ? 11 : 12}px Avenir Next, PingFang SC, sans-serif`;
+      ctx.fillText(fittedText(group.formula, width - 60), 30, formulaY + 8);
+
+      if (focus("margins")) {
+        ctx.fillStyle = "#fff8ec";
+        ctx.strokeStyle = "#efc27a";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(width - (compact ? 150 : 230), 58, compact ? 132 : 204, 42, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#b35d00";
+        ctx.font = `bold ${compact ? 12 : 13}px Avenir Next, PingFang SC, sans-serif`;
+        ctx.fillText(compact ? "PM/GM=安全距离" : "PM/GM = 离危险点的安全距离", width - (compact ? 140 : 218), 84);
+      }
+    }
+
+    function updateSymbolDecoder() {
+      const group = symbolGroups.find((item) => item.key === activeSymbolKey) || symbolGroups[0];
+      el.symbolTitle.textContent = group.title;
+      el.symbolMeaning.textContent = group.meaning;
+      el.symbolFormula.innerHTML = `<strong>${group.formula}</strong>`;
+      el.symbolWhere.textContent = group.where;
+      document.querySelectorAll("[data-symbol-key]").forEach((button) => {
+        button.classList.toggle("active", button.dataset.symbolKey === group.key);
+      });
+      drawSymbolDecoder();
+    }
+
+    function selectSymbolGroup(key, scrollToTarget = false) {
+      const group = symbolGroups.find((item) => item.key === key);
+      if (!group) return;
+      activeSymbolKey = group.key;
+      updateSymbolDecoder();
+      if (scrollToTarget) {
+        document.getElementById(group.targetId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+
+    function drawLoopJourney() {
+      const gain = Number(el.gainSlider.value);
+      const w = 10 ** Number(el.freqSlider.value);
+      const stages = loopStageValues(w, gain);
+      const plot = setCanvas(el.loopJourneyCanvas);
+      const ctx = plot.ctx;
+      const width = plot.width;
+      const height = plot.height;
+      const compact = width < 620;
+      const colors = ["#1554d1", "#087a3a", "#b35d00", "#5f3dc4"];
+      const shortDetails = ["e=1", "× C = ×K", "× G(jω)", "× H = ×1"];
+      const cardW = compact ? Math.min(170, width * 0.42) : Math.min(150, (width - 84) / 4);
+      const cardH = compact ? 94 : 126;
+      const centers = compact
+        ? [
+            { x: width * 0.28, y: height * 0.33 },
+            { x: width * 0.72, y: height * 0.33 },
+            { x: width * 0.28, y: height * 0.73 },
+            { x: width * 0.72, y: height * 0.73 },
+          ]
+        : [0.14, 0.38, 0.62, 0.86].map((x) => ({ x: width * x, y: height * 0.55 }));
+
+      const fittedText = (text, maxWidth) => {
+        if (ctx.measureText(text).width <= maxWidth) return text;
+        let output = text;
+        while (output.length > 2 && ctx.measureText(`${output}…`).width > maxWidth) {
+          output = output.slice(0, -1);
+        }
+        return `${output}…`;
+      };
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.fillStyle = "#162033";
+      ctx.font = "bold 15px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText("把闭环切开：看误差 e 绕 C → G → H 一圈后怎么回到比较点", 18, 24);
+      ctx.fillStyle = "#5e6b82";
+      ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText(`当前 ω = ${w.toFixed(w < 10 ? 2 : 1)} rad/s，K = ${gain.toFixed(1)}`, 18, 43);
+
+      centers.slice(0, -1).forEach((point, index) => {
+        const next = centers[index + 1];
+        const dx = next.x - point.x;
+        const dy = next.y - point.y;
+        const distance = Math.hypot(dx, dy);
+        const ux = dx / distance;
+        const uy = dy / distance;
+        drawArrow(
+          ctx,
+          point.x + ux * (cardW * 0.54),
+          point.y + uy * (cardH * 0.28),
+          next.x - ux * (cardW * 0.54),
+          next.y - uy * (cardH * 0.28),
+          "#a9b8d2"
+        );
+      });
+
+      stages.forEach((stage, index) => {
+        const center = centers[index];
+        const x = center.x - cardW / 2;
+        const y = center.y - cardH / 2;
+        const vectorOriginX = center.x;
+        const vectorOriginY = y + cardH * 0.58;
+        const vectorLength = Math.min(34, 15 + 14 * Math.log10(stage.value.mag + 1));
+        const phase = stage.value.phaseDeg * Math.PI / 180;
+        const vx = vectorOriginX + vectorLength * Math.cos(phase);
+        const vy = vectorOriginY - vectorLength * Math.sin(phase);
+
+        ctx.fillStyle = "#f7f9fd";
+        ctx.strokeStyle = colors[index];
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(x, y, cardW, cardH, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = colors[index];
+        ctx.font = "bold 13px Avenir Next, PingFang SC, sans-serif";
+        ctx.fillText(fittedText(stage.label, cardW - 20), x + 10, y + 22);
+        ctx.fillStyle = "#5e6b82";
+        ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+        ctx.fillText(shortDetails[index], x + 10, y + 42);
+
+        ctx.strokeStyle = "#d9e0ec";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(vectorOriginX - 34, vectorOriginY);
+        ctx.lineTo(vectorOriginX + 34, vectorOriginY);
+        ctx.moveTo(vectorOriginX, vectorOriginY - 28);
+        ctx.lineTo(vectorOriginX, vectorOriginY + 28);
+        ctx.stroke();
+
+        drawArrow(ctx, vectorOriginX, vectorOriginY, vx, vy, colors[index]);
+
+        ctx.fillStyle = "#162033";
+        ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+        ctx.fillText(fittedText(formatPolar(stage.value), cardW - 18), x + 10, y + cardH - 14);
+      });
+
+      const result = stages[3].value;
+      const resultText = `所以：L(jω) = ${formatComplex(result)} = ${formatPolar(result)}`;
+      ctx.fillStyle = "#5f3dc4";
+      ctx.font = "bold 13px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText(fittedText(resultText, width - 36), 18, height - 18);
+    }
+
+    function updateLoopJourney() {
+      const gain = Number(el.gainSlider.value);
+      const w = 10 ** Number(el.freqSlider.value);
+      const stages = loopStageValues(w, gain);
+      const returned = stages[3].value;
+      const phaseDistance = Math.abs(Math.abs(returned.phaseDeg) - 180);
+
+      el.journeyStartValue.textContent = `试探信号 e = ${formatPolar(stages[0].value)}。先假设比较点送出 1 个单位误差。`;
+      el.journeyControllerValue.textContent = `C(s)e = ${formatPolar(stages[1].value)}。这里 C(s)=K，所以控制器先把误差乘 ${gain.toFixed(1)}。`;
+      el.journeyPlantValue.textContent = `G(s)C(s)e = ${formatComplex(stages[2].value)} = ${formatPolar(stages[2].value)}。被控对象让信号变小并滞后。`;
+      el.journeySensorValue.textContent = `回到比较点：H(s)G(s)C(s)e = ${formatComplex(returned)}。本例 H(s)=1，所以这里就是 L(jω)e。`;
+
+      if (Math.abs(returned.mag - 1) < 0.12 && phaseDistance < 12) {
+        el.journeyReturnMeaning.textContent = "回到比较点时，返回信号几乎等于 -e：大小一样、方向相反。因为负反馈要减掉返回信号，减去一个负的就会变成加回来，这就是 -1 点危险。";
+      } else if (returned.phaseDeg < -165 && returned.mag > 1) {
+        el.journeyReturnMeaning.textContent = "回到比较点时，返回信号方向几乎反了，而且比原来的 e 更大。它还不一定正好等于 -1，但已经有把负反馈变成强正反馈的味道。";
+      } else if (returned.mag < 1) {
+        el.journeyReturnMeaning.textContent = "回到比较点时，返回信号比原来的 e 小。即使相位落后很多，它的力气也不够大，闭环通常更容易压住它。";
+      } else {
+        el.journeyReturnMeaning.textContent = "回到比较点时，返回信号只是一个带大小和方向的复数倍数。这个倍数叫 L(jω)；Nyquist 就是在追踪这个倍数随频率怎么走。";
+      }
+
+      drawLoopJourney();
+    }
+
+    function drawLoopPrimer() {
+      const gain = Number(el.gainSlider.value);
+      const w = 10 ** Number(el.freqSlider.value);
+      const current = plantResponse(w, gain);
+      const plot = setCanvas(el.loopCanvas);
+      const ctx = plot.ctx;
+      const width = plot.width;
+      const height = plot.height;
+      const cx = width / 2;
+      const top = 44;
+      const mid = height / 2;
+      const bottom = height - 70;
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+
+      const drawBox = (x, y, boxWidth, boxHeight, label, sub, color) => {
+        ctx.fillStyle = "#f7f9fd";
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(x, y, boxWidth, boxHeight, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#162033";
+        ctx.font = "bold 16px Avenir Next, PingFang SC, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(label, x + boxWidth / 2, y + 25);
+        ctx.fillStyle = "#5e6b82";
+        ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+        ctx.fillText(sub, x + boxWidth / 2, y + 45);
+        ctx.textAlign = "left";
+      };
+
+      const boxW = Math.min(150, width * 0.22);
+      const boxH = 60;
+      const sumX = Math.max(48, cx - boxW * 1.65);
+      const controllerX = Math.max(120, cx - boxW * 0.55);
+      const plantX = Math.min(width - boxW - 48, cx + boxW * 0.65);
+      const sensorX = controllerX;
+
+      ctx.strokeStyle = "#42526e";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sumX, mid, 18, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "#162033";
+      ctx.font = "bold 18px Avenir Next, PingFang SC, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("+", sumX - 5, mid - 22);
+      ctx.fillText("-", sumX + 22, mid + 5);
+      ctx.textAlign = "left";
+
+      drawBox(controllerX, mid - boxH / 2, boxW, boxH, "C(s)", "控制器", "#1554d1");
+      drawBox(plantX, mid - boxH / 2, boxW, boxH, "G(s)", "被控对象", "#1554d1");
+      drawBox(sensorX, bottom - boxH / 2, boxW, boxH, "H(s)", "传感器/反馈", "#b35d00");
+
+      drawArrow(ctx, 26, mid, sumX - 18, mid, "#42526e");
+      drawArrow(ctx, sumX + 18, mid, controllerX, mid, "#1554d1");
+      drawArrow(ctx, controllerX + boxW, mid, plantX, mid, "#1554d1");
+      drawArrow(ctx, plantX + boxW, mid, width - 28, mid, "#1554d1");
+      drawArrow(ctx, plantX + boxW / 2, mid + boxH / 2, plantX + boxW / 2, bottom, "#b35d00");
+      drawArrow(ctx, plantX + boxW / 2, bottom, sensorX + boxW, bottom, "#b35d00");
+      drawArrow(ctx, sensorX, bottom, sumX, bottom, "#b35d00");
+      drawArrow(ctx, sumX, bottom, sumX, mid + 18, "#b35d00");
+
+      ctx.strokeStyle = "#5f3dc4";
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.roundRect(sumX - 30, top, width - sumX - 56, bottom - top + 30, 18);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = "#5f3dc4";
+      ctx.font = "bold 14px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText("绕一圈的乘积就是 L(s)=C(s)G(s)H(s)", sumX - 20, top - 12);
+      ctx.fillStyle = "#42526e";
+      ctx.font = "13px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText(`当前例子：C(s)=K=${gain.toFixed(1)}，G(s)=三个一阶滞后，H(s)=1`, 28, height - 18);
+
+      const miniX = Math.min(width - 160, plantX + boxW * 0.6);
+      const miniY = top + 38;
+      const phaseRad = current.phaseDeg * Math.PI / 180;
+      drawArrow(ctx, miniX, miniY, miniX + 44 * Math.cos(phaseRad), miniY - 44 * Math.sin(phaseRad), "#5f3dc4");
+      drawDot(ctx, miniX + 44 * Math.cos(phaseRad), miniY - 44 * Math.sin(phaseRad), "#5f3dc4", "L(jω)", 8, -10);
+    }
+
+    function updateLoopPrimer() {
+      const gain = Number(el.gainSlider.value);
+      const w = 10 ** Number(el.freqSlider.value);
+      const current = plantResponse(w, gain);
+      el.liveLoopValue.textContent = `L(jω) = ${current.re.toFixed(2)} ${current.im >= 0 ? "+" : "-"} ${Math.abs(current.im).toFixed(2)}j`;
+      el.liveLoopMagnitude.textContent = `|L| = ${current.mag.toFixed(2)}`;
+      el.liveLoopPhase.textContent = `∠L = ${current.phaseDeg.toFixed(1)}°`;
+      el.liveLoopFrequency.textContent = `ω = ${w.toFixed(w < 10 ? 2 : 1)}`;
+      drawLoopPrimer();
+    }
+
+    function drawSPlaneBridge() {
+      const gain = Number(el.gainSlider.value);
+      const sigma = Number(el.sigmaSlider.value);
+      const omega = 10 ** Number(el.freqSlider.value);
+      const output = loopAtS(sigma, omega, gain);
+      const plot = setCanvas(el.sPlaneCanvas);
+      const ctx = plot.ctx;
+      const width = plot.width;
+      const height = plot.height;
+      const compact = width < 680;
+      const left = 54;
+      const top = 26;
+      const planeRight = compact ? width - 26 : Math.floor(width * 0.56);
+      const planeBottom = compact ? Math.floor(height * 0.54) : height - 42;
+      const sigmaMin = -8.6;
+      const sigmaMax = 1.6;
+      const omegaMin = -2.2;
+      const omegaMax = 2.2;
+      const xS = (value) => map(value, sigmaMin, sigmaMax, left, planeRight);
+      const compressedOmega = (value) => Math.log10(1 + Math.max(0, value));
+      const yW = (value) => map(value, omegaMax, omegaMin, top, planeBottom);
+      const currentOmegaY = yW(compressedOmega(omega));
+      const currentX = xS(sigma);
+      const axisX = xS(0);
+      const axisY = yW(0);
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.fillStyle = "rgba(199, 42, 42, 0.05)";
+      ctx.fillRect(axisX, top, planeRight - axisX, planeBottom - top);
+      ctx.fillStyle = "rgba(8, 122, 58, 0.04)";
+      ctx.fillRect(left, top, axisX - left, planeBottom - top);
+
+      ctx.strokeStyle = "#d9e0ec";
+      ctx.lineWidth = 1;
+      for (let i = -8; i <= 1; i += 1) {
+        ctx.beginPath();
+        ctx.moveTo(xS(i), top);
+        ctx.lineTo(xS(i), planeBottom);
+        ctx.stroke();
+      }
+      [-2, -1, 0, 1, 2].forEach((tick) => {
+        ctx.beginPath();
+        ctx.moveTo(left, yW(tick));
+        ctx.lineTo(planeRight, yW(tick));
+        ctx.stroke();
+      });
+
+      ctx.strokeStyle = "#172033";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(left, axisY);
+      ctx.lineTo(planeRight, axisY);
+      ctx.moveTo(axisX, top);
+      ctx.lineTo(axisX, planeBottom);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#087a3a";
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.moveTo(axisX, top + 8);
+      ctx.lineTo(axisX, planeBottom - 8);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      drawArrow(ctx, axisX, planeBottom - 46, axisX, top + 30, "#087a3a");
+
+      const drawPole = (x, y, label) => {
+        ctx.strokeStyle = "#c72a2a";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(x - 6, y - 6);
+        ctx.lineTo(x + 6, y + 6);
+        ctx.moveTo(x + 6, y - 6);
+        ctx.lineTo(x - 6, y + 6);
+        ctx.stroke();
+        ctx.fillStyle = "#c72a2a";
+        ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+        ctx.fillText(label, x + 8, y - 8);
+      };
+      poles.forEach((pole) => drawPole(xS(-pole), axisY, `-${pole}`));
+
+      drawDot(ctx, currentX, currentOmegaY, "#1554d1", compact ? "s" : "当前 s", compact ? 8 : 10, compact ? -16 : -12);
+      ctx.strokeStyle = "#1554d1";
+      ctx.setLineDash([3, 5]);
+      ctx.beginPath();
+      ctx.moveTo(currentX, currentOmegaY);
+      ctx.lineTo(axisX, currentOmegaY);
+      ctx.lineTo(axisX, axisY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = "#42526e";
+      ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText("σ 实轴", planeRight - 52, axisY - 8);
+      ctx.fillText(compact ? "jω" : "jω 轴", axisX + 8, top + 18);
+      if (!compact) ctx.fillText("频率扫频就是沿虚轴走", axisX + 10, top + 40);
+      ctx.fillText(compact ? "左：衰减" : "左半平面：自然动作衰减", left + 6, planeBottom + 20);
+      ctx.fillText(compact ? "右：增长" : "右半平面：自然动作增长", compact ? planeRight - 62 : Math.max(axisX + 10, planeRight - 150), planeBottom + 20);
+
+      const vectorCx = compact ? width / 2 : Math.floor(width * 0.76);
+      const vectorCy = compact ? Math.floor(height * 0.80) : Math.floor(height * 0.49);
+      const vectorRadius = compact ? 46 : 68;
+      ctx.strokeStyle = "#d9e0ec";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(vectorCx, vectorCy, vectorRadius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#172033";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(vectorCx - vectorRadius - 18, vectorCy);
+      ctx.lineTo(vectorCx + vectorRadius + 18, vectorCy);
+      ctx.moveTo(vectorCx, vectorCy - vectorRadius - 18);
+      ctx.lineTo(vectorCx, vectorCy + vectorRadius + 18);
+      ctx.stroke();
+
+      const vectorLength = Math.min(vectorRadius + 10, 18 + 28 * Math.log10(1 + output.mag));
+      const phaseRad = output.phaseDeg * Math.PI / 180;
+      const endX = vectorCx + vectorLength * Math.cos(phaseRad);
+      const endY = vectorCy - vectorLength * Math.sin(phaseRad);
+      drawArrow(ctx, vectorCx, vectorCy, endX, endY, "#5f3dc4");
+      drawDot(ctx, endX, endY, "#5f3dc4", "L(s)", 8, -10);
+
+      ctx.fillStyle = "#162033";
+      ctx.font = "bold 14px Avenir Next, PingFang SC, sans-serif";
+      if (!compact) {
+        ctx.fillText("把这个 s 丢进 L(s)，得到一个复数倍数", vectorCx - 150, top + 12);
+      }
+      ctx.fillStyle = "#42526e";
+      ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText(`s = ${sigma.toFixed(2)} + j${omega.toFixed(omega < 10 ? 2 : 1)}`, compact ? left : vectorCx - 92, compact ? vectorCy + vectorRadius + 38 : vectorCy + vectorRadius + 42);
+    }
+
+    function updateSPlaneBridge() {
+      const gain = Number(el.gainSlider.value);
+      const sigma = Number(el.sigmaSlider.value);
+      const omega = 10 ** Number(el.freqSlider.value);
+      const output = loopAtS(sigma, omega, gain);
+
+      el.sigmaValue.textContent = sigma.toFixed(2);
+      el.sPlaneOmegaValue.textContent = `ω = ${omega.toFixed(omega < 10 ? 2 : 1)}`;
+      el.sPlaneOutputValue.textContent = `L(s) = ${formatComplex(output)}`;
+      el.sPlaneMagnitudeValue.textContent = `|L| = ${output.mag.toFixed(2)}`;
+      el.sPlanePhaseValue.textContent = `∠L = ${output.phaseDeg.toFixed(1)}°`;
+
+      if (Math.abs(sigma) < 0.03) {
+        el.sPlaneMeaning.textContent = "jω 轴就是只改变频率，不加衰减也不加增长。Bode 和 Nyquist 都是在这条轴上扫 ω。";
+      } else if (sigma < 0) {
+        el.sPlaneMeaning.textContent = "σ < 0 表示自然动作会衰减：点在左半平面。极点越靠左，系统自己的动作消失越快。";
+      } else {
+        el.sPlaneMeaning.textContent = "σ > 0 表示自然动作会增长：点在右半平面。闭环极点跑到这里时，时间响应会越长越大。";
+      }
+
+      drawSPlaneBridge();
+    }
+
+    function feedbackAlgebraValues(sign) {
+      const isNegative = sign === "negative";
+      return {
+        sign,
+        comparison: isNegative ? "e = r - y_m" : "e = r + y_m",
+        denominator: isNegative ? "1+L(s)" : "1-L(s)",
+        transfer: isNegative ? "T(s)=L(s)/(1+L(s))" : "T(s)=L(s)/(1-L(s))",
+        danger: isNegative ? "L(s) = -1" : "L(s) = +1",
+        plusLabel: isNegative ? "-" : "+",
+        color: isNegative ? "#1554d1" : "#c72a2a",
+      };
+    }
+
+    function drawFeedbackAlgebra() {
+      const values = feedbackAlgebraValues(feedbackSign);
+      const plot = setCanvas(el.feedbackAlgebraCanvas);
+      const ctx = plot.ctx;
+      const width = plot.width;
+      const height = plot.height;
+      const compact = width < 620;
+      const left = 28;
+      const right = width - 28;
+      const mid = compact ? 112 : height * 0.48;
+      const sumX = compact ? Math.max(48, width * 0.15) : Math.max(74, width * 0.18);
+      const blockW = compact ? Math.min(86, Math.max(72, (width - 150) / 2)) : Math.min(170, width * 0.22);
+      const blockH = 62;
+      const lBlockX = compact ? sumX + 58 : width * 0.38;
+      const yBlockX = compact ? Math.min(right - blockW, lBlockX + blockW + 28) : width * 0.67;
+      const feedbackY = compact ? mid + 104 : height - 76;
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+
+      const drawBox = (x, y, w, h, title, subtitle, color) => {
+        ctx.fillStyle = "#f7f9fd";
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#162033";
+        ctx.font = "bold 15px Avenir Next, PingFang SC, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(title, x + w / 2, y + 25);
+        ctx.fillStyle = "#5e6b82";
+        ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+        ctx.fillText(subtitle, x + w / 2, y + 45);
+        ctx.textAlign = "left";
+      };
+
+      ctx.strokeStyle = "#42526e";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sumX, mid, 22, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "#162033";
+      ctx.font = "bold 18px Avenir Next, PingFang SC, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("+", sumX - 7, mid - 25);
+      ctx.fillStyle = values.color;
+      ctx.fillText(values.plusLabel, sumX + 25, mid + 5);
+      ctx.textAlign = "left";
+
+      drawArrow(ctx, left, mid, sumX - 22, mid, "#42526e");
+      ctx.fillStyle = "#42526e";
+      ctx.font = "bold 13px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText("r", left + 6, mid - 10);
+
+      drawBox(lBlockX, mid - blockH / 2, blockW, blockH, "L(s)", "C(s)G(s)H(s)", "#1554d1");
+      drawBox(yBlockX, mid - blockH / 2, blockW, blockH, "y", "输出", "#087a3a");
+      drawArrow(ctx, sumX + 22, mid, lBlockX, mid, "#1554d1");
+      drawArrow(ctx, lBlockX + blockW, mid, yBlockX, mid, "#1554d1");
+      drawArrow(ctx, yBlockX + blockW, mid, right, mid, "#087a3a");
+
+      ctx.fillStyle = "#1554d1";
+      ctx.font = "bold 13px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText("e", sumX + 34, mid - 12);
+      ctx.fillText("y = L(s)e", lBlockX + 8, mid - blockH / 2 - 12);
+
+      ctx.strokeStyle = "#b35d00";
+      ctx.lineWidth = 2.1;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.moveTo(yBlockX + blockW / 2, mid + blockH / 2);
+      ctx.lineTo(yBlockX + blockW / 2, feedbackY);
+      ctx.lineTo(sumX, feedbackY);
+      ctx.lineTo(sumX, mid + 22);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#b35d00";
+      ctx.font = "bold 13px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText("y_m", Math.max(sumX + 8, yBlockX - 34), feedbackY - 8);
+
+      const panelX = compact ? left : Math.max(left, width * 0.08);
+      const panelY = compact ? feedbackY + 28 : 28;
+      const panelW = compact ? right - left : Math.min(310, width * 0.33);
+      const panelH = compact ? 86 : 96;
+      ctx.fillStyle = feedbackSign === "negative" ? "#f4f8ff" : "#fff1f1";
+      ctx.strokeStyle = feedbackSign === "negative" ? "#bfd1f6" : "#efaaaa";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(panelX, panelY, panelW, panelH, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = feedbackSign === "negative" ? "#1554d1" : "#c72a2a";
+      ctx.font = "bold 14px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText(values.comparison, panelX + 12, panelY + 26);
+      ctx.fillText(values.transfer, panelX + 12, panelY + 50);
+      ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText(`分母为 0 时：${values.danger}`, panelX + 12, panelY + 73);
+    }
+
+    function updateFeedbackAlgebra() {
+      const values = feedbackAlgebraValues(feedbackSign);
+      el.feedbackEquationValue.textContent = values.transfer;
+      el.feedbackDenominatorValue.textContent = `分母：${values.denominator}`;
+      el.feedbackNegativeButton.classList.toggle("active", feedbackSign === "negative");
+      el.feedbackPositiveButton.classList.toggle("active", feedbackSign === "positive");
+
+      if (feedbackSign === "negative") {
+        el.feedbackAlgebraMeaning.textContent = "所以 Nyquist 才盯着 -1 点：负反馈闭环出事来自 1+L(s)=0，也就是 L(s)=-1。";
+      } else {
+        el.feedbackAlgebraMeaning.textContent = "正反馈只是对比用：比较点符号一换，分母变成 1-L(s)，危险条件就变成 L(s)=+1。";
+      }
+
+      drawFeedbackAlgebra();
+    }
+
+    function getPidValues() {
+      return {
+        kp: Number(el.kpSlider.value),
+        ki: Number(el.kiSlider.value),
+        kd: Number(el.kdSlider.value),
+      };
+    }
+
+    function pidStepResponse(kp, ki, kd) {
+      const timeEnd = 12;
+      const count = 620;
+      const dt = timeEnd / (count - 1);
+      const reference = 1;
+      let x1 = 0;
+      let x2 = 0;
+      let x3 = 0;
+      let integral = 0;
+      let unstable = false;
+      let maxControl = 0;
+      const points = [];
+
+      const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+
+      for (let i = 0; i < count; i += 1) {
+        const t = i * dt;
+        const y = x3;
+        const yDot = poles[2] * (x2 - x3);
+        const error = reference - y;
+        integral = clamp(integral + error * dt, -5, 5);
+        const uRaw = kp * error + ki * integral - kd * yDot;
+        const u = clamp(uRaw, -18, 18);
+        maxControl = Math.max(maxControl, Math.abs(uRaw));
+        points.push({ t, y, error, u });
+
+        if (!Number.isFinite(y) || Math.abs(y) > 6 || Math.abs(uRaw) > 60) {
+          unstable = true;
+          break;
+        }
+
+        const dx1 = poles[0] * (u - x1);
+        const dx2 = poles[1] * (x1 - x2);
+        const dx3 = poles[2] * (x2 - x3);
+        x1 += dx1 * dt;
+        x2 += dx2 * dt;
+        x3 += dx3 * dt;
+      }
+
+      const maxY = Math.max(...points.map((point) => point.y));
+      const finalY = points.at(-1)?.y ?? 0;
+      const steadyError = reference - finalY;
+      const overshoot = Math.max(0, (maxY - reference) * 100);
+      return { points, unstable, finalY, steadyError, overshoot, maxControl };
+    }
+
+    function drawPidLab() {
+      const { kp, ki, kd } = getPidValues();
+      const result = pidStepResponse(kp, ki, kd);
+      const plot = setCanvas(el.pidCanvas);
+      const ctx = plot.ctx;
+      const width = plot.width;
+      const height = plot.height;
+      const left = 52;
+      const right = width - 26;
+      const top = 24;
+      const bottom = height - 44;
+      const yValues = result.points.flatMap((point) => [point.y, point.u / 10, 1]);
+      const yMax = Math.min(3.2, Math.max(1.3, Math.max(...yValues) + 0.18));
+      const yMin = Math.max(-2.4, Math.min(-0.45, Math.min(...yValues) - 0.18));
+      const xT = (t) => map(t, 0, 12, left, right);
+      const yV = (value) => map(value, yMax, yMin, top, bottom);
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+      ctx.strokeStyle = "#d9e0ec";
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i += 1) {
+        const x = map(i, 0, 4, left, right);
+        ctx.beginPath();
+        ctx.moveTo(x, top);
+        ctx.lineTo(x, bottom);
+        ctx.stroke();
+      }
+      for (let i = 0; i <= 4; i += 1) {
+        const y = map(i, 0, 4, top, bottom);
+        ctx.beginPath();
+        ctx.moveTo(left, y);
+        ctx.lineTo(right, y);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = "#172033";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(left, bottom);
+      ctx.lineTo(right, bottom);
+      ctx.moveTo(left, top);
+      ctx.lineTo(left, bottom);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#172033";
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(left, yV(1));
+      ctx.lineTo(right, yV(1));
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      drawPolyline(ctx, result.points.map((point) => ({ x: xT(point.t), y: yV(point.y) })), "#1554d1", 3);
+      drawPolyline(ctx, result.points.map((point) => ({ x: xT(point.t), y: yV(point.u / 10) })), "#b35d00", 2.2);
+
+      const peak = result.points.reduce((best, point) => (point.y > best.y ? point : best), result.points[0]);
+      if (peak && peak.y > 1.04) drawDot(ctx, xT(peak.t), yV(peak.y), "#b35d00", "超调", 8, -12);
+      if (result.unstable) {
+        ctx.fillStyle = "#fff1f1";
+        ctx.strokeStyle = "#efaaaa";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(left + 14, top + 14, Math.min(280, right - left - 28), 58, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#c72a2a";
+        ctx.font = "bold 14px Avenir Next, PingFang SC, sans-serif";
+        ctx.fillText("PID 太猛：输出或控制力过大", left + 28, top + 38);
+        ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+        ctx.fillText("降低 P/I，或增加一点 D 来刹车。", left + 28, top + 58);
+      }
+
+      ctx.fillStyle = "#42526e";
+      ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText("时间 t", right - 42, bottom + 28);
+      ctx.save();
+      ctx.translate(16, top + 76);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText("输出 y 与 u/10", 0, 0);
+      ctx.restore();
+      ctx.fillText("目标 r=1", left + 8, yV(1) - 8);
+    }
+
+    function updatePidLab() {
+      const { kp, ki, kd } = getPidValues();
+      const result = pidStepResponse(kp, ki, kd);
+      el.kpValue.textContent = kp.toFixed(1);
+      el.kiValue.textContent = ki.toFixed(1);
+      el.kdValue.textContent = kd.toFixed(2);
+      el.pidErrorValue.textContent = result.unstable ? "发散" : `${Math.abs(result.steadyError * 100).toFixed(1)}%`;
+      el.pidOvershootValue.textContent = result.unstable ? "过大" : `${result.overshoot.toFixed(0)}%`;
+      el.pidControlValue.textContent = result.maxControl > 50 ? ">50" : result.maxControl.toFixed(1);
+
+      if (ki > 0.2 && kd < 0.15) {
+        el.pidModeMeaning.textContent = "I：把过去的误差累加起来";
+      } else if (kd > 0.2) {
+        el.pidModeMeaning.textContent = "D：看变化趋势，提前刹车";
+      } else {
+        el.pidModeMeaning.textContent = "P：现在错多少就推多少";
+      }
+
+      drawPidLab();
+    }
+
+    function closedLoopStepResponse(gain) {
+      const timeEnd = 16;
+      const count = 760;
+      const dt = timeEnd / (count - 1);
+      const reference = 1;
+      let state = [0, 0, 0];
+      let unstable = false;
+      const points = [];
+
+      const deriv = (x) => {
+        const y = x[2];
+        const error = reference - y;
+        const u = gain * error;
+        return [
+          poles[0] * (u - x[0]),
+          poles[1] * (x[0] - x[1]),
+          poles[2] * (x[1] - x[2]),
+        ];
+      };
+
+      const rk4Step = () => {
+        const k1 = deriv(state);
+        const k2 = deriv(state.map((value, index) => value + k1[index] * dt / 2));
+        const k3 = deriv(state.map((value, index) => value + k2[index] * dt / 2));
+        const k4 = deriv(state.map((value, index) => value + k3[index] * dt));
+        state = state.map((value, index) => value + (dt / 6) * (k1[index] + 2 * k2[index] + 2 * k3[index] + k4[index]));
+      };
+
+      for (let i = 0; i < count; i += 1) {
+        const t = i * dt;
+        const y = state[2];
+        const error = reference - y;
+        points.push({ t, y, error });
+
+        if (!Number.isFinite(y) || Math.abs(y) > 8 || Math.abs(error) > 8) {
+          unstable = true;
+          break;
+        }
+        rk4Step();
+      }
+
+      const maxY = Math.max(...points.map((point) => point.y));
+      const finalY = points.at(-1)?.y ?? 0;
+      const steadyError = reference - finalY;
+      const overshoot = Math.max(0, (maxY - reference) * 100);
+      const settlingPoint = points.find((point, index) => (
+        index > 20 && points.slice(index).every((future) => Math.abs(future.y - reference) <= 0.02)
+      ));
+
+      return {
+        points,
+        unstable,
+        finalY,
+        steadyError,
+        overshoot,
+        settlingTime: settlingPoint?.t ?? null,
+      };
+    }
+
+    function drawClosedLoopLab() {
+      const gain = Number(el.gainSlider.value);
+      const result = closedLoopStepResponse(gain);
+      const plot = setCanvas(el.closedLoopCanvas);
+      const ctx = plot.ctx;
+      const width = plot.width;
+      const height = plot.height;
+      const left = 54;
+      const right = width - 28;
+      const top = 26;
+      const bottom = height - 48;
+      const yValues = result.points.flatMap((point) => [point.y, point.error, 1]);
+      const rawMax = Math.max(...yValues);
+      const rawMin = Math.min(...yValues);
+      const yMax = Math.min(3.6, Math.max(1.35, rawMax + 0.2));
+      const yMin = Math.max(-2.8, Math.min(-0.45, rawMin - 0.2));
+      const xT = (t) => map(t, 0, 16, left, right);
+      const yV = (value) => map(value, yMax, yMin, top, bottom);
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+      ctx.strokeStyle = "#d9e0ec";
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i += 1) {
+        const x = map(i, 0, 4, left, right);
+        ctx.beginPath();
+        ctx.moveTo(x, top);
+        ctx.lineTo(x, bottom);
+        ctx.stroke();
+      }
+      for (let i = 0; i <= 4; i += 1) {
+        const y = map(i, 0, 4, top, bottom);
+        ctx.beginPath();
+        ctx.moveTo(left, y);
+        ctx.lineTo(right, y);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = "#172033";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(left, bottom);
+      ctx.lineTo(right, bottom);
+      ctx.moveTo(left, top);
+      ctx.lineTo(left, bottom);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#172033";
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(left, yV(1));
+      ctx.lineTo(right, yV(1));
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const outputPoints = result.points.map((point) => ({ x: xT(point.t), y: yV(point.y) }));
+      const errorPoints = result.points.map((point) => ({ x: xT(point.t), y: yV(point.error) }));
+      drawPolyline(ctx, outputPoints, "#1554d1", 3);
+      drawPolyline(ctx, errorPoints, "#c72a2a", 2.4);
+
+      const peak = result.points.reduce((best, point) => (point.y > best.y ? point : best), result.points[0]);
+      if (peak && peak.y > 1.04) drawDot(ctx, xT(peak.t), yV(peak.y), "#b35d00", "超调", 8, -12);
+      if (result.unstable) {
+        ctx.fillStyle = "#fff1f1";
+        ctx.strokeStyle = "#efaaaa";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(left + 14, top + 14, Math.min(285, right - left - 28), 58, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#c72a2a";
+        ctx.font = "bold 14px Avenir Next, PingFang SC, sans-serif";
+        ctx.fillText("K 太大：闭环输出开始发散", left + 28, top + 38);
+        ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+        ctx.fillText("这对应 Bode/Nyquist 里的 PM 为负。", left + 28, top + 58);
+      }
+
+      ctx.fillStyle = "#42526e";
+      ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText("时间 t", right - 42, bottom + 28);
+      ctx.save();
+      ctx.translate(17, top + 88);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText("幅值", 0, 0);
+      ctx.restore();
+      ctx.fillText("目标 r=1", left + 8, yV(1) - 8);
+    }
+
+    function updateClosedLoopLab() {
+      const gain = Number(el.gainSlider.value);
+      const result = closedLoopStepResponse(gain);
+      const wgc = findGainCross(gain);
+      const pm = wgc ? 180 + plantResponse(wgc, gain).phaseDeg : NaN;
+      const marginal = Number.isFinite(pm) && pm >= 0 && pm <= 1.2;
+
+      el.closedLoopGainReadout.textContent = `K = ${gain.toFixed(1)}`;
+      el.closedLoopSteadyError.textContent = result.unstable ? "发散" : marginal ? "不收敛" : `${Math.abs(result.steadyError * 100).toFixed(1)}%`;
+      el.closedLoopOvershoot.textContent = result.unstable ? "持续变大" : marginal ? "临界振荡" : `${result.overshoot.toFixed(0)}%`;
+      el.closedLoopSettling.textContent = result.unstable ? "无" : marginal ? "无" : result.settlingTime ? `${result.settlingTime.toFixed(1)}s` : "未进入 2%";
+
+      if (result.unstable || pm < 0) {
+        el.closedLoopMeaning.textContent = "K 太大时，输出一开始追得很猛，但相位裕度被吃成负数，闭环会把误差越放越大。";
+      } else if (marginal) {
+        el.closedLoopMeaning.textContent = "PM≈0° 时不会安静收敛：输出可能一直在目标附近振荡。工程上这不是安全工作点，只是理论临界边界。";
+      } else if (pm < 20) {
+        el.closedLoopMeaning.textContent = "K 已经很激进：稳态误差小、动作快，但超调和振铃明显，模型误差很容易把它推到不稳定。";
+      } else if (pm < 45) {
+        el.closedLoopMeaning.textContent = "这是工程上常见的折中：追踪比低 K 快，误差较小，但仍要留意超调和相位裕度。";
+      } else {
+        el.closedLoopMeaning.textContent = "K 较保守：输出追得慢一些、误差多一些，但相位裕度大，闭环更稳。";
+      }
+
+      drawClosedLoopLab();
+    }
+
+    function disturbanceNoiseResponse(gain, disturbanceSize, noiseSize) {
+      const timeEnd = 14;
+      const count = 700;
+      const dt = timeEnd / (count - 1);
+      const reference = 1;
+      let state = [0, 0, 0];
+      let unstable = false;
+      const points = [];
+
+      for (let i = 0; i < count; i += 1) {
+        const t = i * dt;
+        const plantY = state[2];
+        const disturbance = t >= 5 ? disturbanceSize : 0;
+        const noise = t >= 2 ? noiseSize * Math.sin(18 * t) : 0;
+        const y = plantY + disturbance;
+        const measured = y + noise;
+        const error = reference - measured;
+        const u = gain * error;
+        points.push({ t, plantY, y, measured, disturbance, noise, error, u });
+
+        if (!Number.isFinite(y) || Math.abs(y) > 8 || Math.abs(u) > 80) {
+          unstable = true;
+          break;
+        }
+
+        const dx1 = poles[0] * (u - state[0]);
+        const dx2 = poles[1] * (state[0] - state[1]);
+        const dx3 = poles[2] * (state[1] - state[2]);
+        state[0] += dx1 * dt;
+        state[1] += dx2 * dt;
+        state[2] += dx3 * dt;
+      }
+
+      const afterDisturbance = points.filter((point) => point.t >= 10);
+      const afterNoise = points.filter((point) => point.t >= 9);
+      const disturbancePeak = afterDisturbance.length
+        ? afterDisturbance.reduce((sum, point) => sum + Math.abs(point.y - reference), 0) / afterDisturbance.length
+        : 0;
+      const noiseLeak = afterNoise.length
+        ? (Math.max(...afterNoise.map((point) => point.y)) - Math.min(...afterNoise.map((point) => point.y))) / 2
+        : 0;
+
+      return { points, unstable, disturbancePeak, noiseLeak };
+    }
+
+    function drawDisturbanceLab() {
+      const gain = Number(el.gainSlider.value);
+      const disturbanceSize = Number(el.disturbanceSlider.value);
+      const noiseSize = Number(el.noiseSlider.value);
+      const result = disturbanceNoiseResponse(gain, disturbanceSize, noiseSize);
+      const plot = setCanvas(el.disturbanceCanvas);
+      const ctx = plot.ctx;
+      const width = plot.width;
+      const height = plot.height;
+      const left = 52;
+      const right = width - 26;
+      const top = 24;
+      const bottom = height - 44;
+      const yValues = result.points.flatMap((point) => [point.y, point.measured, point.disturbance, 1]);
+      const yMax = Math.min(3.2, Math.max(1.35, Math.max(...yValues) + 0.18));
+      const yMin = Math.max(-1.4, Math.min(-0.25, Math.min(...yValues) - 0.18));
+      const xT = (t) => map(t, 0, 14, left, right);
+      const yV = (value) => map(value, yMax, yMin, top, bottom);
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+      ctx.strokeStyle = "#d9e0ec";
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i += 1) {
+        const x = map(i, 0, 4, left, right);
+        ctx.beginPath();
+        ctx.moveTo(x, top);
+        ctx.lineTo(x, bottom);
+        ctx.stroke();
+      }
+      for (let i = 0; i <= 4; i += 1) {
+        const y = map(i, 0, 4, top, bottom);
+        ctx.beginPath();
+        ctx.moveTo(left, y);
+        ctx.lineTo(right, y);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = "#172033";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(left, bottom);
+      ctx.lineTo(right, bottom);
+      ctx.moveTo(left, top);
+      ctx.lineTo(left, bottom);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#172033";
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(left, yV(1));
+      ctx.lineTo(right, yV(1));
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      drawPolyline(ctx, result.points.map((point) => ({ x: xT(point.t), y: yV(point.y) })), "#1554d1", 3);
+      drawPolyline(ctx, result.points.map((point) => ({ x: xT(point.t), y: yV(point.measured) })), "#c72a2a", 1.8);
+      drawPolyline(ctx, result.points.map((point) => ({ x: xT(point.t), y: yV(point.disturbance) })), "#b35d00", 2.2);
+
+      ctx.strokeStyle = "#b35d00";
+      ctx.setLineDash([4, 5]);
+      ctx.beginPath();
+      ctx.moveTo(xT(5), top);
+      ctx.lineTo(xT(5), bottom);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#b35d00";
+      ctx.font = "bold 12px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText("扰动 d 出现", xT(5) + 8, top + 18);
+
+      if (result.unstable) {
+        ctx.fillStyle = "#fff1f1";
+        ctx.strokeStyle = "#efaaaa";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(left + 14, top + 14, Math.min(278, right - left - 28), 58, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#c72a2a";
+        ctx.font = "bold 14px Avenir Next, PingFang SC, sans-serif";
+        ctx.fillText("K 太大：扰动/噪声下闭环发散", left + 28, top + 38);
+        ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+        ctx.fillText("先回到 Bode/Nyquist 看相位裕度。", left + 28, top + 58);
+      }
+
+      ctx.fillStyle = "#42526e";
+      ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText("时间 t", right - 42, bottom + 28);
+      ctx.save();
+      ctx.translate(16, top + 86);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText("输出/测量/扰动", 0, 0);
+      ctx.restore();
+    }
+
+    function updateDisturbanceLab() {
+      const gain = Number(el.gainSlider.value);
+      const disturbanceSize = Number(el.disturbanceSlider.value);
+      const noiseSize = Number(el.noiseSlider.value);
+      const result = disturbanceNoiseResponse(gain, disturbanceSize, noiseSize);
+      const wgc = findGainCross(gain);
+      const pm = wgc ? 180 + plantResponse(wgc, gain).phaseDeg : NaN;
+
+      el.disturbanceValue.textContent = disturbanceSize.toFixed(2);
+      el.noiseValue.textContent = noiseSize.toFixed(2);
+      el.disturbancePeakValue.textContent = result.unstable ? "发散" : `${(result.disturbancePeak * 100).toFixed(0)}%`;
+      el.noiseLeakValue.textContent = result.unstable ? "发散" : `${(result.noiseLeak * 100).toFixed(1)}%`;
+
+      if (result.unstable || pm < 0) {
+        el.disturbanceMeaning.textContent = "负反馈不是免费午餐：K 太大时，扰动和噪声都会暴露出闭环不稳定。";
+      } else if (noiseSize > 0.16 && gain >= 8) {
+        el.disturbanceMeaning.textContent = "T(s) 会把测量噪声带进闭环：增益较大时，控制器会认真追逐传感器毛刺。";
+      } else if (gain >= 8) {
+        el.disturbanceMeaning.textContent = "S(s) 压外部扰动：较大的环路增益能把低频扰动压下去，但要付出相位裕度。";
+      } else {
+        el.disturbanceMeaning.textContent = "负反馈不是免费午餐：K 保守时噪声问题较小，但输出扰动也压得没那么狠。";
+      }
+
+      drawDisturbanceLab();
+    }
+
+    function closedLoopPoles(gain) {
+      const a = 12;
+      const b = 35;
+      const c = 24 * (1 + gain);
+      const p = b - (a * a) / 3;
+      const q = (2 * a * a * a) / 27 - (a * b) / 3 + c;
+      const discriminant = (q / 2) ** 2 + (p / 3) ** 3;
+      const shift = -a / 3;
+
+      if (discriminant >= -1e-9) {
+        const safeDisc = Math.max(0, discriminant);
+        const sqrtDisc = Math.sqrt(safeDisc);
+        const u = Math.cbrt(-q / 2 + sqrtDisc);
+        const v = Math.cbrt(-q / 2 - sqrtDisc);
+        const sum = u + v;
+        const diff = u - v;
+        return [
+          { re: sum + shift, im: 0 },
+          { re: -sum / 2 + shift, im: (Math.sqrt(3) / 2) * diff },
+          { re: -sum / 2 + shift, im: -(Math.sqrt(3) / 2) * diff },
+        ];
+      }
+
+      const radius = 2 * Math.sqrt(-p / 3);
+      const cosArg = Math.max(-1, Math.min(1, (3 * q / (2 * p)) * Math.sqrt(-3 / p)));
+      const theta = Math.acos(cosArg);
+      return [0, 1, 2].map((index) => ({
+        re: radius * Math.cos((theta + 2 * Math.PI * index) / 3) + shift,
+        im: 0,
+      }));
+    }
+
+    function formatPole(pole) {
+      const im = Math.abs(pole.im) < 0.03 ? 0 : pole.im;
+      return `${pole.re.toFixed(2)}${im >= 0 ? "+" : "-"}${Math.abs(im).toFixed(2)}j`;
+    }
+
+    function drawCross(ctx, x, y, color, size = 7) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(x - size, y - size);
+      ctx.lineTo(x + size, y + size);
+      ctx.moveTo(x + size, y - size);
+      ctx.lineTo(x - size, y + size);
+      ctx.stroke();
+    }
+
+    function drawRootLocus() {
+      const gain = Number(el.gainSlider.value);
+      const currentPoles = closedLoopPoles(gain);
+      const plot = setCanvas(el.rootLocusCanvas);
+      const ctx = plot.ctx;
+      const width = plot.width;
+      const height = plot.height;
+      const left = 54;
+      const right = width - 26;
+      const top = 24;
+      const bottom = height - 44;
+      const xMin = -13.5;
+      const xMax = 3.2;
+      const yMin = -8;
+      const yMax = 8;
+      const xC = (x) => map(x, xMin, xMax, left, right);
+      const yC = (y) => map(y, yMax, yMin, top, bottom);
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.fillStyle = "#fff5f5";
+      ctx.fillRect(xC(0), top, right - xC(0), bottom - top);
+
+      ctx.strokeStyle = "#d9e0ec";
+      ctx.lineWidth = 1;
+      for (let x = -12; x <= 3; x += 3) {
+        ctx.beginPath();
+        ctx.moveTo(xC(x), top);
+        ctx.lineTo(xC(x), bottom);
+        ctx.stroke();
+      }
+      for (let y = -6; y <= 6; y += 3) {
+        ctx.beginPath();
+        ctx.moveTo(left, yC(y));
+        ctx.lineTo(right, yC(y));
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = "#172033";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(left, yC(0));
+      ctx.lineTo(right, yC(0));
+      ctx.moveTo(xC(0), top);
+      ctx.lineTo(xC(0), bottom);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#c72a2a";
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(xC(0), top);
+      ctx.lineTo(xC(0), bottom);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      for (let k = 0; k <= 36; k += 0.3) {
+        closedLoopPoles(k).forEach((pole) => {
+          ctx.fillStyle = "rgba(95, 61, 196, 0.35)";
+          ctx.beginPath();
+          ctx.arc(xC(pole.re), yC(pole.im), 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+
+      closedLoopPoles(0).forEach((pole) => drawCross(ctx, xC(pole.re), yC(pole.im), "#42526e", 5.5));
+      currentPoles.forEach((pole) => drawCross(ctx, xC(pole.re), yC(pole.im), pole.re > 0.02 ? "#c72a2a" : "#1554d1", 8));
+
+      ctx.fillStyle = "#42526e";
+      ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText("实轴 Re(s)", right - 78, yC(0) - 8);
+      ctx.fillText("虚轴 Im(s)", xC(0) + 8, top + 16);
+      ctx.fillText("左半平面：自然动作会衰减", left, bottom + 28);
+      ctx.fillStyle = "#c72a2a";
+      ctx.fillText("右半平面：会发散", Math.max(xC(0) + 10, right - 120), top + 34);
+      ctx.fillStyle = "#5f3dc4";
+      ctx.font = "bold 12px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText(`当前 K=${gain.toFixed(1)}`, left + 10, top + 18);
+    }
+
+    function updateRootLocus() {
+      const gain = Number(el.gainSlider.value);
+      const polesNow = closedLoopPoles(gain);
+      const maxReal = Math.max(...polesNow.map((pole) => pole.re));
+      const stable = maxReal < -0.03;
+      const marginal = Math.abs(maxReal) <= 0.03;
+      el.rootPoleReadout.textContent = polesNow.map(formatPole).join("，");
+
+      if (stable) {
+        el.rootStabilityReadout.textContent = "稳定：所有闭环极点都在左半平面";
+        el.rootLocusMeaning.textContent = "当前红叉还在虚轴左边，所以系统自己的自然动作会衰减。K 越大，红叉越靠近虚轴，振荡味道越重。";
+      } else if (marginal) {
+        el.rootStabilityReadout.textContent = "临界：闭环极点贴在虚轴上";
+        el.rootLocusMeaning.textContent = "红叉贴在虚轴上，说明自然动作不会衰减也不会增长；这就是 PM≈0° 的临界振荡。";
+      } else {
+        el.rootStabilityReadout.textContent = "不稳定：红叉跑到右半平面";
+        el.rootLocusMeaning.textContent = "红叉已经进入右半平面，系统自己的动作会越长越大；这对应 Nyquist 绕到 -1 危险点之后。";
+      }
+
+      drawRootLocus();
+    }
+
+    function drawBode() {
+      const gain = Number(el.gainSlider.value);
+      const w = 10 ** Number(el.freqSlider.value);
+      const current = plantResponse(w, gain);
+      const wgc = findGainCross(gain);
+      const nearGainCross = Boolean(wgc && Math.abs(Math.log10(w / wgc)) < 0.03);
+      const pad = { left: 58, right: el.magCanvas.clientWidth - 28, top: 24, bottom: el.magCanvas.clientHeight - 50 };
+
+      const magPlot = setCanvas(el.magCanvas);
+      drawFrame(magPlot.ctx, magPlot.width, magPlot.height, { ...pad, titleX: "频率 ω", titleY: "增益 dB" });
+      const yDb = (db) => map(db, 38, -54, pad.top, pad.bottom);
+
+      magPlot.ctx.strokeStyle = "#172033";
+      magPlot.ctx.setLineDash([4, 5]);
+      magPlot.ctx.beginPath();
+      magPlot.ctx.moveTo(pad.left, yDb(0));
+      magPlot.ctx.lineTo(pad.right, yDb(0));
+      magPlot.ctx.stroke();
+      magPlot.ctx.setLineDash([]);
+      magPlot.ctx.fillStyle = "#172033";
+      magPlot.ctx.font = "bold 13px Avenir Next, PingFang SC, sans-serif";
+      magPlot.ctx.fillText("0 dB", pad.left + 8, yDb(0) - 8);
+
+      const magPoints = samples.map((freq) => ({ x: xForW(freq, pad.left, pad.right), y: yDb(plantResponse(freq, gain).db) }));
+      drawPolyline(magPlot.ctx, magPoints, "#1554d1", 3);
+      drawArrow(magPlot.ctx, magPoints[110].x, magPoints[110].y, magPoints[145].x, magPoints[145].y, "#1554d1");
+      drawArrow(magPlot.ctx, magPoints[360].x, magPoints[360].y, magPoints[395].x, magPoints[395].y, "#1554d1");
+
+      if (wgc) {
+        const cross = plantResponse(wgc, gain);
+        const x = xForW(wgc, pad.left, pad.right);
+        magPlot.ctx.strokeStyle = "#1554d1";
+        magPlot.ctx.setLineDash([3, 5]);
+        magPlot.ctx.beginPath();
+        magPlot.ctx.moveTo(x, pad.top);
+        magPlot.ctx.lineTo(x, pad.bottom);
+        magPlot.ctx.stroke();
+        magPlot.ctx.setLineDash([]);
+        drawDot(magPlot.ctx, x, yDb(cross.db), "#1554d1", "ωgc", -34, -12);
+      }
+
+      drawDot(
+        magPlot.ctx,
+        xForW(w, pad.left, pad.right),
+        yDb(current.db),
+        "#0f1728",
+        nearGainCross ? "当前=ωgc" : "当前ω",
+        8,
+        nearGainCross ? 24 : 18
+      );
+
+      magPlot.ctx.fillStyle = "#5e6b82";
+      magPlot.ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+      [-40, -20, 0, 20].forEach((db) => magPlot.ctx.fillText(`${db}`, 26, yDb(db) + 4));
+      [0.01, 0.1, 1, 10, 100].forEach((freq) => magPlot.ctx.fillText(String(freq), xForW(freq, pad.left, pad.right) - 10, pad.bottom + 18));
+
+      const phasePlot = setCanvas(el.phaseCanvas);
+      drawFrame(phasePlot.ctx, phasePlot.width, phasePlot.height, { ...pad, titleX: "频率 ω", titleY: "相位 deg" });
+      const yPhase = (phase) => map(phase, 10, -280, pad.top, pad.bottom);
+
+      phasePlot.ctx.strokeStyle = "#c72a2a";
+      phasePlot.ctx.setLineDash([5, 5]);
+      phasePlot.ctx.beginPath();
+      phasePlot.ctx.moveTo(pad.left, yPhase(-180));
+      phasePlot.ctx.lineTo(pad.right, yPhase(-180));
+      phasePlot.ctx.stroke();
+      phasePlot.ctx.setLineDash([]);
+      phasePlot.ctx.fillStyle = "#c72a2a";
+      phasePlot.ctx.font = "bold 13px Avenir Next, PingFang SC, sans-serif";
+      phasePlot.ctx.fillText("-180°", pad.left + 8, yPhase(-180) - 8);
+
+      const phasePoints = samples.map((freq) => ({ x: xForW(freq, pad.left, pad.right), y: yPhase(plantResponse(freq, gain).phaseDeg) }));
+      drawPolyline(phasePlot.ctx, phasePoints, "#087a3a", 3);
+      drawArrow(phasePlot.ctx, phasePoints[130].x, phasePoints[130].y, phasePoints[165].x, phasePoints[165].y, "#087a3a");
+      drawArrow(phasePlot.ctx, phasePoints[370].x, phasePoints[370].y, phasePoints[405].x, phasePoints[405].y, "#087a3a");
+
+      if (wgc) {
+        const cross = plantResponse(wgc, gain);
+        const x = xForW(wgc, pad.left, pad.right);
+        phasePlot.ctx.strokeStyle = "#1554d1";
+        phasePlot.ctx.setLineDash([3, 5]);
+        phasePlot.ctx.beginPath();
+        phasePlot.ctx.moveTo(x, pad.top);
+        phasePlot.ctx.lineTo(x, pad.bottom);
+        phasePlot.ctx.stroke();
+        phasePlot.ctx.setLineDash([]);
+        drawDot(phasePlot.ctx, x, yPhase(cross.phaseDeg), "#1554d1", nearGainCross ? "" : "读这里", 9, -12);
+
+        const yCross = yPhase(cross.phaseDeg);
+        const yCritical = yPhase(-180);
+        const color = 180 + cross.phaseDeg >= 0 ? "#087a3a" : "#c72a2a";
+        drawArrow(phasePlot.ctx, x + 24, yCross, x + 24, yCritical, color);
+        phasePlot.ctx.fillStyle = color;
+        phasePlot.ctx.font = "bold 13px Avenir Next, PingFang SC, sans-serif";
+        phasePlot.ctx.fillText("PM", x + 38, (yCross + yCritical) / 2 - 4);
+      }
+
+      drawDot(
+        phasePlot.ctx,
+        xForW(w, pad.left, pad.right),
+        yPhase(current.phaseDeg),
+        "#0f1728",
+        nearGainCross ? "当前=ωgc" : "当前ω",
+        8,
+        nearGainCross ? 24 : 18
+      );
+      phasePlot.ctx.fillStyle = "#5e6b82";
+      phasePlot.ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+      [0, -90, -180, -270].forEach((phase) => phasePlot.ctx.fillText(`${phase}`, 22, yPhase(phase) + 4));
+      [0.01, 0.1, 1, 10, 100].forEach((freq) => phasePlot.ctx.fillText(String(freq), xForW(freq, pad.left, pad.right) - 10, pad.bottom + 18));
+    }
+
+    function drawNyquist() {
+      const gain = Number(el.gainSlider.value);
+      const w = 10 ** Number(el.freqSlider.value);
+      const current = plantResponse(w, gain);
+      const ny = setCanvas(el.nyquistCanvas);
+      const ctx = ny.ctx;
+      const left = 62;
+      const right = ny.width - 30;
+      const top = 24;
+      const bottom = ny.height - 42;
+      const xMin = -3;
+      const xMax = 3;
+      const yMin = -2.4;
+      const yMax = 2.4;
+      const unitRadius = Math.min((right - left) / (xMax - xMin), (bottom - top) / (yMax - yMin));
+      const originX = (left + right) / 2;
+      const originY = (top + bottom) / 2;
+      const compact = ny.width < 560;
+      const xComplex = (x) => originX + x * unitRadius;
+      const yComplex = (y) => originY - y * unitRadius;
+
+      ctx.clearRect(0, 0, ny.width, ny.height);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, ny.width, ny.height);
+      ctx.strokeStyle = "#d9e0ec";
+      ctx.lineWidth = 1;
+      for (let gx = -3; gx <= 3; gx += 1) {
+        ctx.beginPath();
+        ctx.moveTo(xComplex(gx), top);
+        ctx.lineTo(xComplex(gx), bottom);
+        ctx.stroke();
+      }
+      for (let gy = -2; gy <= 2; gy += 1) {
+        ctx.beginPath();
+        ctx.moveTo(left, yComplex(gy));
+        ctx.lineTo(right, yComplex(gy));
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = "#172033";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(left, yComplex(0));
+      ctx.lineTo(right, yComplex(0));
+      ctx.moveTo(xComplex(0), top);
+      ctx.lineTo(xComplex(0), bottom);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#c72a2a";
+      ctx.lineWidth = 1.7;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.arc(xComplex(0), yComplex(0), unitRadius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#c72a2a";
+      ctx.font = "bold 12px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText(compact ? "|L|=1 圆" : "|L|=1 的圆", xComplex(0) + unitRadius + 10, yComplex(0) - 10);
+      ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText(compact ? "大小没变" : "一圈回来大小没变", xComplex(0) + unitRadius + 10, yComplex(0) + 10);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(left, top, right - left, bottom - top);
+      ctx.clip();
+
+      const points = samples.map((freq) => {
+        const p = plantResponse(freq, gain);
+        return { x: xComplex(p.re), y: yComplex(p.im), raw: p };
+      });
+      drawPolyline(ctx, points, "#5f3dc4", 3);
+
+      [120, 215, 318, 440].forEach((idx) => {
+        if (!points[idx + 8]) return;
+        drawArrow(ctx, points[idx].x, points[idx].y, points[idx + 8].x, points[idx + 8].y, "#5f3dc4");
+      });
+      ctx.restore();
+
+      ctx.strokeStyle = "#c72a2a";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(xComplex(-1), yComplex(0), 14, 0, Math.PI * 2);
+      ctx.stroke();
+      drawDot(ctx, xComplex(-1), yComplex(0), "#c72a2a", "危险点 -1", -78, -24);
+      ctx.fillStyle = "#c72a2a";
+      ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText("大小 1 + 相位 -180°", xComplex(-1) - 96, yComplex(0) + 45);
+
+      const phaseCrossPoint = plantResponse(phaseCross, gain);
+      drawDot(ctx, xComplex(phaseCrossPoint.re), yComplex(phaseCrossPoint.im), phaseCrossPoint.re < -1 ? "#c72a2a" : "#087a3a", "相位=-180°", compact ? 12 : 28, compact ? 46 : 42);
+      drawDot(ctx, xComplex(current.re), yComplex(current.im), "#1554d1", "当前ω", compact ? 18 : 32, compact ? -28 : -34);
+
+      ctx.fillStyle = "#42526e";
+      ctx.font = "13px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText("实轴", right - 40, yComplex(0) - 8);
+      ctx.fillText("虚轴", xComplex(0) + 8, top + 16);
+      ctx.fillText(compact ? "视图放大在 -1 附近。" : "视图放大在 -1 附近，低频起点 K 可能在右侧画面外。", left, bottom + 26);
+    }
+
+    function secondOrderResponse(zeta, wn, zero) {
+      const timeEnd = 8;
+      const count = 540;
+      const dt = timeEnd / (count - 1);
+      let x1 = 0;
+      let x2 = 0;
+      const points = [];
+
+      const deriv = (state) => {
+        const y = state[0];
+        const yd = state[1];
+        return [
+          yd,
+          wn * wn * (1 - y) - 2 * zeta * wn * yd,
+        ];
+      };
+
+      for (let i = 0; i < count; i += 1) {
+        const t = i * dt;
+        const y = x1 + x2 / zero;
+        points.push({ t, y, base: x1, velocity: x2 });
+
+        const k1 = deriv([x1, x2]);
+        const k2 = deriv([x1 + k1[0] * dt / 2, x2 + k1[1] * dt / 2]);
+        const k3 = deriv([x1 + k2[0] * dt / 2, x2 + k2[1] * dt / 2]);
+        const k4 = deriv([x1 + k3[0] * dt, x2 + k3[1] * dt]);
+        x1 += (dt / 6) * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]);
+        x2 += (dt / 6) * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]);
+      }
+
+      return points;
+    }
+
+    function getPoleZeroValues() {
+      const zeta = Number(el.dampingSlider.value);
+      const wn = Number(el.naturalSlider.value);
+      const zero = Number(el.zeroSlider.value);
+      let poles;
+
+      if (zeta < 1) {
+        const im = wn * Math.sqrt(1 - zeta * zeta);
+        poles = [
+          { re: -zeta * wn, im },
+          { re: -zeta * wn, im: -im },
+        ];
+      } else {
+        const spread = Math.sqrt(zeta * zeta - 1);
+        poles = [
+          { re: -wn * (zeta - spread), im: 0 },
+          { re: -wn * (zeta + spread), im: 0 },
+        ];
+      }
+
+      return { zeta, wn, zero, poles, zeros: [{ re: -zero, im: 0 }] };
+    }
+
+    function drawStepResponse() {
+      const { zeta, wn, zero } = getPoleZeroValues();
+      const response = secondOrderResponse(zeta, wn, zero);
+      const plot = setCanvas(el.stepCanvas);
+      const ctx = plot.ctx;
+      const width = plot.width;
+      const height = plot.height;
+      const left = 48;
+      const right = width - 22;
+      const top = 24;
+      const bottom = height - 42;
+      const maxY = Math.max(1.35, Math.min(2.6, Math.max(...response.map((p) => p.y)) + 0.18));
+      const minY = Math.min(-0.25, Math.min(...response.map((p) => p.y)) - 0.12);
+      const xT = (t) => map(t, 0, 8, left, right);
+      const yV = (y) => map(y, maxY, minY, top, bottom);
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+      ctx.strokeStyle = "#d9e0ec";
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i += 1) {
+        const x = map(i, 0, 4, left, right);
+        ctx.beginPath();
+        ctx.moveTo(x, top);
+        ctx.lineTo(x, bottom);
+        ctx.stroke();
+      }
+      for (let i = 0; i <= 4; i += 1) {
+        const y = map(i, 0, 4, top, bottom);
+        ctx.beginPath();
+        ctx.moveTo(left, y);
+        ctx.lineTo(right, y);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = "#172033";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(left, bottom);
+      ctx.lineTo(right, bottom);
+      ctx.moveTo(left, top);
+      ctx.lineTo(left, bottom);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#172033";
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(left, yV(1));
+      ctx.lineTo(right, yV(1));
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const points = response.map((p) => ({ x: xT(p.t), y: yV(p.y) }));
+      drawPolyline(ctx, points, "#1554d1", 3);
+
+      const peak = response.reduce((best, p) => (p.y > best.y ? p : best), response[0]);
+      drawDot(ctx, xT(peak.t), yV(peak.y), peak.y > 1.05 ? "#b35d00" : "#087a3a", peak.y > 1.05 ? "超调" : "峰值", 8, -12);
+
+      ctx.fillStyle = "#42526e";
+      ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText("时间 t", right - 44, bottom + 28);
+      ctx.save();
+      ctx.translate(16, top + 70);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText("输出 y(t)", 0, 0);
+      ctx.restore();
+      ctx.fillText("目标值 1", left + 8, yV(1) - 8);
+    }
+
+    function drawPoleZeroMap() {
+      const { zeta, wn, zero, poles, zeros } = getPoleZeroValues();
+      const plot = setCanvas(el.poleZeroCanvas);
+      const ctx = plot.ctx;
+      const width = plot.width;
+      const height = plot.height;
+      const left = 44;
+      const right = width - 22;
+      const top = 24;
+      const bottom = height - 42;
+      const xMin = -10;
+      const xMax = 1;
+      const yMin = -5;
+      const yMax = 5;
+      const xC = (x) => map(x, xMin, xMax, left, right);
+      const yC = (y) => map(y, yMax, yMin, top, bottom);
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+      ctx.strokeStyle = "#d9e0ec";
+      ctx.lineWidth = 1;
+      for (let x = -10; x <= 0; x += 2) {
+        ctx.beginPath();
+        ctx.moveTo(xC(x), top);
+        ctx.lineTo(xC(x), bottom);
+        ctx.stroke();
+      }
+      for (let y = -4; y <= 4; y += 2) {
+        ctx.beginPath();
+        ctx.moveTo(left, yC(y));
+        ctx.lineTo(right, yC(y));
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = "#172033";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(left, yC(0));
+      ctx.lineTo(right, yC(0));
+      ctx.moveTo(xC(0), top);
+      ctx.lineTo(xC(0), bottom);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#a9b8d2";
+      ctx.setLineDash([4, 5]);
+      ctx.beginPath();
+      ctx.moveTo(xC(-zeta * wn), top);
+      ctx.lineTo(xC(-zeta * wn), bottom);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const drawPole = (p) => {
+        const x = xC(p.re);
+        const y = yC(p.im);
+        ctx.strokeStyle = "#c72a2a";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(x - 7, y - 7);
+        ctx.lineTo(x + 7, y + 7);
+        ctx.moveTo(x + 7, y - 7);
+        ctx.lineTo(x - 7, y + 7);
+        ctx.stroke();
+      };
+
+      const drawZero = (z) => {
+        const x = xC(z.re);
+        const y = yC(z.im);
+        ctx.strokeStyle = "#087a3a";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(x, y, 7, 0, Math.PI * 2);
+        ctx.stroke();
+      };
+
+      poles.forEach(drawPole);
+      zeros.forEach(drawZero);
+
+      ctx.fillStyle = "#42526e";
+      ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText("实轴", right - 34, yC(0) - 8);
+      ctx.fillText("虚轴", xC(0) + 8, top + 16);
+      ctx.fillText("左半平面：会衰减", left, bottom + 28);
+      ctx.fillStyle = "#c72a2a";
+      ctx.font = "bold 12px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText("极点", xC(poles[0].re) + 10, yC(poles[0].im) - 8);
+      ctx.fillStyle = "#087a3a";
+      ctx.fillText("零点", xC(-zero) + 10, yC(0) + 18);
+    }
+
+    function updateTransferLab() {
+      const { zeta, wn, zero, poles } = getPoleZeroValues();
+      const poleText = poles.map((p) => `${p.re.toFixed(2)}${p.im >= 0 ? "+" : ""}${p.im.toFixed(2)}j`).join(", ");
+      const dampingLabel = zeta < 0.35 ? "阻尼很小：反应快但容易振铃和超调。" : zeta < 0.8 ? "阻尼适中：会有一点冲，但通常比较灵敏。" : zeta < 1.05 ? "接近临界阻尼：少振荡，速度和稳重比较平衡。" : "过阻尼：不怎么振，但动作会显得钝。";
+      const polePlain = zeta < 1
+        ? `当前两个红色叉叉是一对共轭极点：实部 ${(-zeta * wn).toFixed(2)} 负责衰减，虚部负责来回摆。越靠近虚轴，系统自己的振动越难消失。`
+        : `当前红色叉叉落在实轴上：系统不像来回摆，更像两个指数衰减动作叠在一起。靠近 0 的那个动作会拖慢尾巴。`;
+      const zeroPlain = zero < 2
+        ? `绿色圆圈离原点很近，所以零点会明显改变响应开头，像给系统加了一点提前动作。`
+        : zero < 5
+          ? `绿色圆圈在中等位置，主要改变开头形状和相位，但不会像右半平面极点那样直接造成失稳。`
+          : `绿色圆圈离原点较远，所以它对低频和慢动作影响比较小，系统性格主要由红色极点决定。`;
+
+      el.dampingValue.textContent = zeta.toFixed(2);
+      el.naturalValue.textContent = wn.toFixed(2);
+      el.zeroValue.textContent = zero.toFixed(1);
+      el.transferFormula.innerHTML = `G(s)= ${wn.toFixed(2)}²(1+s/${zero.toFixed(1)}) /(s² + ${(2 * zeta * wn).toFixed(2)}s + ${(wn * wn).toFixed(2)})`;
+      el.poleZeroPlainMeaning.textContent = `红色叉叉是极点，绿色圆圈是零点。当前极点：${poleText}；当前零点：s = -${zero.toFixed(1)}。`;
+      el.polePlainMeaning.textContent = polePlain;
+      el.zeroPlainMeaning.textContent = zeroPlain;
+      el.dampingMeaning.textContent = `${dampingLabel} 当前极点：${poleText}。`;
+      el.naturalMeaning.textContent = `自然频率 ωn = ${wn.toFixed(2)}，主要控制横轴上的“时间尺度”：越大越快到目标。`;
+      el.zeroMeaning.textContent = `当前零点在 s = -${zero.toFixed(1)}。零点越靠近原点，越会改变阶跃响应开头的形状。`;
+
+      drawStepResponse();
+      drawPoleZeroMap();
+    }
+
+    function drawSignalReality() {
+      const gain = Number(el.gainSlider.value);
+      const w = 10 ** Number(el.freqSlider.value);
+      const current = plantResponse(w, gain);
+      const phaseRad = current.phaseDeg * Math.PI / 180;
+      const plot = setCanvas(el.signalCanvas);
+      const ctx = plot.ctx;
+      const width = plot.width;
+      const height = plot.height;
+      const left = 42;
+      const right = width - 24;
+      const top = 26;
+      const waveMid = top + 92;
+      const vectorMid = height - 92;
+      const amp = 42;
+      const outputScale = Math.min(1.7, Math.max(0.12, current.mag));
+      const visibleOutputAmp = amp * outputScale;
+      const vectorScale = Math.min(74, Math.max(24, 54 * Math.min(current.mag, 1.7)));
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.strokeStyle = "#d9e0ec";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(left, waveMid);
+      ctx.lineTo(right, waveMid);
+      ctx.moveTo(left, vectorMid);
+      ctx.lineTo(right, vectorMid);
+      ctx.stroke();
+
+      const drawWave = (color, fn, lineWidth) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineWidth;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        for (let i = 0; i <= 260; i += 1) {
+          const t = (i / 260) * Math.PI * 4;
+          const x = map(i, 0, 260, left, right);
+          const y = fn(t);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      };
+
+      drawWave("#1554d1", (t) => waveMid - amp * Math.sin(t), 2.6);
+      drawWave("#b35d00", (t) => waveMid - visibleOutputAmp * Math.sin(t + phaseRad), 2.8);
+
+      ctx.fillStyle = "#42526e";
+      ctx.font = "12px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText("同一个 ω 的正弦试探：输出仍是正弦，只是大小和相位变了", left, 18);
+      ctx.fillText("输入 u(t)", left, waveMid - amp - 10);
+      ctx.fillStyle = "#b35d00";
+      ctx.fillText("输出 y(t)", left + 86, waveMid - visibleOutputAmp - 10);
+
+      const cx = Math.max(left + 110, Math.min(right - 120, width * 0.44));
+      const cy = vectorMid;
+      const vx = cx + vectorScale * Math.cos(phaseRad);
+      const vy = cy - vectorScale * Math.sin(phaseRad);
+
+      ctx.strokeStyle = "#d9e0ec";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 54, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#172033";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(cx - 92, cy);
+      ctx.lineTo(cx + 92, cy);
+      ctx.moveTo(cx, cy - 72);
+      ctx.lineTo(cx, cy + 72);
+      ctx.stroke();
+
+      drawArrow(ctx, cx, cy, vx, vy, "#5f3dc4");
+      drawDot(ctx, vx, vy, "#5f3dc4", "L(jω)", 8, -10);
+
+      ctx.strokeStyle = "#c72a2a";
+      ctx.setLineDash([4, 5]);
+      ctx.beginPath();
+      ctx.arc(cx - 54, cy, 22, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      drawDot(ctx, cx - 54, cy, "#c72a2a", "-1", -4, -16);
+
+      ctx.fillStyle = "#42526e";
+      ctx.font = "13px Avenir Next, PingFang SC, sans-serif";
+      ctx.fillText("复数箭头：长度是 |L|，角度是相位", cx - 92, cy + 94);
+      ctx.fillText("如果箭头头部落在 -1：同样大小、方向反过来", Math.min(cx + 116, right - 330), cy + 18);
+    }
+
+    function updateRealityCards() {
+      const gain = Number(el.gainSlider.value);
+      const w = 10 ** Number(el.freqSlider.value);
+      const current = plantResponse(w, gain);
+      const phaseDistance = Math.abs(Math.abs(current.phaseDeg) - 180);
+      el.currentMagValue.textContent = `|L| = ${current.mag.toFixed(2)}`;
+      el.currentPhaseValue.textContent = `∠L = ${current.phaseDeg.toFixed(1)}°`;
+
+      if (Math.abs(current.mag - 1) < 0.12 && phaseDistance < 12) {
+        el.feedbackMeaning.textContent = "现在几乎就在 -1 附近：信号绕环路回来同样大小、方向反过来。负反馈的“减掉它”会变成“加回来”，所以非常接近自激振荡。";
+      } else if (current.phaseDeg < -170 && current.mag > 1) {
+        el.feedbackMeaning.textContent = "方向已经几乎反过来，而且绕一圈回来更强。即使当前点不正好是 -1，这也是很危险的 Nyquist 直觉。";
+      } else if (current.phaseDeg < -170 && current.mag < 1) {
+        el.feedbackMeaning.textContent = "方向几乎反过来，但绕一圈回来变弱。它像刹车方向有点错，可力气不够大，所以通常还能被压住。";
+      } else {
+        el.feedbackMeaning.textContent = "当前点还没有同时满足“同样大小”和“方向反过来”。所以它还不像能自己维持振荡的 -1 点。";
+      }
+    }
+
+    function classify(pm) {
+      if (pm > 45) return { key: "safe", title: "安全区", className: "", color: "#087a3a" };
+      if (pm > 20) return { key: "watch", title: "一般区", className: "warning", color: "#b35d00" };
+      if (pm >= 0) return { key: "danger", title: "危险边缘", className: "danger", color: "#c72a2a" };
+      return { key: "unstable", title: "通常不稳定", className: "danger", color: "#c72a2a" };
+    }
+
+    function updateSummary() {
+      const gain = Number(el.gainSlider.value);
+      const w = 10 ** Number(el.freqSlider.value);
+      const now = plantResponse(w, gain);
+      const wgc = findGainCross(gain);
+      const atPhaseCross = plantResponse(phaseCross, gain);
+      const gmDb = -20 * Math.log10(atPhaseCross.mag);
+
+      el.gainValue.textContent = gain.toFixed(1);
+      el.freqValue.textContent = `${w.toFixed(w < 10 ? 2 : 1)} rad/s`;
+
+      let pm = NaN;
+      let summaryHtml = "";
+      if (wgc) {
+        const cross = plantResponse(wgc, gain);
+        pm = 180 + cross.phaseDeg;
+        const state = classify(pm);
+        el.marginSummary.className = `summary ${state.className}`;
+        summaryHtml = `
+          <strong>${state.title}: PM = ${pm.toFixed(1)}°</strong>
+          增益交叉频率 ωgc = ${wgc.toFixed(2)} rad/s。这里的相位是 ${cross.phaseDeg.toFixed(1)}°，所以 PM = 180° + phase = ${pm.toFixed(1)}°。
+          <br><br>
+          在相位交叉频率 ωpc = ${phaseCross.toFixed(2)} rad/s，增益裕度 GM = ${gmDb.toFixed(1)} dB。当前点 L(jω) = ${now.re.toFixed(2)} ${now.im >= 0 ? "+" : "-"} ${Math.abs(now.im).toFixed(2)}j。
+        `;
+      } else {
+        el.marginSummary.className = "summary";
+        summaryHtml = `
+          <strong>没有清晰的 0 dB 交叉</strong>
+          当前 K 太低或图窗范围不足。此时先看相位交叉处的增益裕度，GM = ${gmDb.toFixed(1)} dB。
+        `;
+      }
+
+      el.marginSummary.innerHTML = summaryHtml;
+      const activeKey = Number.isFinite(pm) ? classify(pm).key : "safe";
+      document.querySelectorAll(".scenario").forEach((card) => {
+        card.classList.toggle("active", card.dataset.state === activeKey);
+      });
+    }
+
+    function update() {
+      updateSymbolDecoder();
+      updateLearningMap();
+      updateDiagnosisQuiz();
+      updateLoopJourney();
+      updateLoopPrimer();
+      updateSPlaneBridge();
+      updateFeedbackAlgebra();
+      updatePidLab();
+      updateClosedLoopLab();
+      updateDisturbanceLab();
+      updateRootLocus();
+      drawBode();
+      drawNyquist();
+      drawSignalReality();
+      updateRealityCards();
+      updateSummary();
+      updateTransferLab();
+    }
+
+    function setGain(value) {
+      el.gainSlider.value = value;
+      const wgc = findGainCross(Number(value));
+      if (wgc) el.freqSlider.value = Math.log10(wgc).toFixed(3);
+      update();
+    }
+
+    document.querySelectorAll("[data-symbol-key]").forEach((button) => {
+      button.addEventListener("click", () => {
+        selectSymbolGroup(button.dataset.symbolKey);
+      });
+    });
+
+    document.querySelectorAll("[data-learning-node]").forEach((button) => {
+      button.addEventListener("click", () => {
+        selectLearningNode(button.dataset.learningNode, true);
+      });
+    });
+
+    el.learningMapCanvas.addEventListener("click", (event) => {
+      const rect = el.learningMapCanvas.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      const y = event.clientY - rect.top;
+      const hit = learningMapHitZones.find((zone) => (
+        x >= zone.x && x <= zone.x + zone.w && y >= zone.y && y <= zone.y + zone.h
+      ));
+      if (hit) selectLearningNode(hit.node.key, true);
+    });
+
+    document.querySelector("[data-diagnosis-prev]").addEventListener("click", () => changeDiagnosisCase(-1));
+    document.querySelector("[data-diagnosis-next]").addEventListener("click", () => changeDiagnosisCase(1));
+
+    document.querySelectorAll("[data-gain]").forEach((button) => {
+      button.addEventListener("click", () => setGain(button.dataset.gain));
+    });
+
+    el.gainSlider.addEventListener("input", () => {
+      const wgc = findGainCross(Number(el.gainSlider.value));
+      if (wgc) el.freqSlider.value = Math.log10(wgc).toFixed(3);
+      update();
+    });
+    el.freqSlider.addEventListener("input", update);
+
+    ["input", "change", "keyup", "pointerup", "mouseup", "touchend"].forEach((eventName) => {
+      el.sigmaSlider.addEventListener(eventName, updateSPlaneBridge);
+    });
+
+    document.querySelectorAll("[data-feedback-sign]").forEach((button) => {
+      button.addEventListener("click", () => {
+        feedbackSign = button.dataset.feedbackSign;
+        updateFeedbackAlgebra();
+      });
+    });
+
+    [el.kpSlider, el.kiSlider, el.kdSlider].forEach((slider) => {
+      ["input", "change", "keyup"].forEach((eventName) => {
+        slider.addEventListener(eventName, updatePidLab);
+      });
+    });
+
+    [el.disturbanceSlider, el.noiseSlider].forEach((slider) => {
+      ["input", "change", "keyup"].forEach((eventName) => {
+        slider.addEventListener(eventName, updateDisturbanceLab);
+      });
+    });
+
+    document.querySelectorAll("[data-pid]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const presets = {
+          p: { kp: 5, ki: 0, kd: 0 },
+          pi: { kp: 4.2, ki: 1.1, kd: 0 },
+          pd: { kp: 7, ki: 0, kd: 0.55 },
+          pid: { kp: 5.6, ki: 0.75, kd: 0.42 },
+        };
+        const preset = presets[button.dataset.pid];
+        el.kpSlider.value = preset.kp;
+        el.kiSlider.value = preset.ki;
+        el.kdSlider.value = preset.kd;
+        updatePidLab();
+      });
+    });
+
+    [el.dampingSlider, el.naturalSlider, el.zeroSlider].forEach((slider) => {
+      ["input", "change", "keyup"].forEach((eventName) => {
+        slider.addEventListener(eventName, updateTransferLab);
+      });
+    });
+
+    document.querySelectorAll("[data-zeta]").forEach((button) => {
+      button.addEventListener("click", () => {
+        el.dampingSlider.value = button.dataset.zeta;
+        el.naturalSlider.value = button.dataset.wn;
+        el.zeroSlider.value = button.dataset.zero;
+        updateTransferLab();
+      });
+    });
+
+    el.playButton.addEventListener("click", () => {
+      isPlaying = !isPlaying;
+      el.playLabel.textContent = isPlaying ? "暂停扫频" : "播放频率扫频";
+      el.playIcon.setAttribute("d", isPlaying ? "M7 5h4v14H7V5Zm6 0h4v14h-4V5Z" : "M8 5v14l11-7L8 5Z");
+      if (isPlaying) requestAnimationFrame(tick);
+    });
+
+    function tick(time) {
+      if (!isPlaying) return;
+      const dt = lastFrame ? Math.min(36, time - lastFrame) : 16;
+      lastFrame = time;
+      let value = Number(el.freqSlider.value) + playDirection * dt * 0.00065;
+      if (value >= logMax) {
+        value = logMax;
+        playDirection = -1;
+      }
+      if (value <= logMin) {
+        value = logMin;
+        playDirection = 1;
+      }
+      el.freqSlider.value = value.toFixed(3);
+      update();
+      requestAnimationFrame(tick);
+    }
+
+    window.addEventListener("resize", update);
+    window.addEventListener("pageshow", () => requestAnimationFrame(update));
+    update();
+    window.setTimeout(update, 80);
+  </script>
+</body>
+</html>
